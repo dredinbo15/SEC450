@@ -1,15 +1,19 @@
-"""Course testing interface (sec450/api/testing.py, docs/testing-interface.md).
+"""Course testing interface v0.4.2 (sec450/api/testing.py, docs/testing-interface.md).
 
 test_grader_flow_against_own_system replays the course's grading sequence (tester setup with the
-target, run, stored report, system report) and applies the same format rules as the staff checker.
+target, run, stored report, system report) and applies the interface's format rules
+(sec450/api/report_format.py, also used by sec450.crosscheck).
 """
 from datetime import timedelta
 
+import httpx
 import pytest
 from fastapi import Body, FastAPI
 from fastapi.testclient import TestClient
 
+from sec450.api import testing
 from sec450.api.app import create_app
+from sec450.api.report_format import report_problems
 from sec450.keys import create_key
 from sec450.mock_llm import MockLLMClient
 from sec450.timeutil import iso
@@ -17,40 +21,8 @@ from sec450.timeutil import iso
 from .conftest import insert_events
 from .test_thin_slice import _run_pipeline
 
-OUTCOMES = {"pass", "fail", "error", "skip"}
 SOURCES = {"tester", "system", "communication", "unknown"}
 TARGET = "http://testserver"     # TestClient's own host, so the tester treats it as this deployment
-
-
-def report_problems(report, session_id, target):
-    """The staff checker's format rules for a tester report."""
-    found = []
-    if report.get("session_id") != session_id:
-        found.append("session_id")
-    if report.get("target_url") not in (target, target.rstrip("/")):
-        found.append("target_url")
-    results = report.get("results")
-    if not isinstance(results, list) or not results:
-        return [*found, "no results"]
-    ids = [row.get("test_id") for row in results]
-    if len(ids) != len(set(ids)) or not all(isinstance(i, str) and i for i in ids):
-        found.append("test_id values")
-    for row in results:
-        if row.get("outcome") not in OUTCOMES or not row.get("message"):
-            found.append(f"{row.get('test_id')} outcome/message")
-        if row.get("outcome") == "error" and row.get("source") not in SOURCES:
-            found.append(f"{row.get('test_id')} error source")
-    for name in ("code", "component", "system"):
-        m = (report.get("coverage") or {}).get(name)
-        if not isinstance(m, dict) or not isinstance(m.get("basis"), str) or not m["basis"]:
-            found.append(f"coverage.{name} basis")
-            continue
-        covered, total = m.get("covered"), m.get("total")
-        if covered is None and total is None:
-            continue
-        if not all(isinstance(v, int) and v >= 0 for v in (covered, total)) or covered > total:
-            found.append(f"coverage.{name} counts")
-    return found
 
 
 @pytest.fixture
@@ -60,7 +32,8 @@ def app(slice_cfg, conn, clock):
     app.state.tester_client_factory = lambda target, is_self: TestClient(app, base_url=TARGET)
     app.state.tester_now = clock.now
     app.state.tester_tls_probe = lambda: [("tls-plain-http-refused", "pass", "stub"),
-                                          ("tls-1.2-accepted", "pass", "stub")]
+                                          ("tls-1.2-accepted", "pass", "stub"),
+                                          ("tls-1.3-accepted", "pass", "stub")]
     return app
 
 
@@ -82,11 +55,15 @@ def test_grader_flow_against_own_system(client, conn):
 
     report = stored.json()
     assert run.json() == report
-    assert report_problems(report, sid, TARGET) == []
+    assert report_problems(report, sid, TARGET, same_team=True) == []
     not_passing = [r for r in report["results"] if r["outcome"] != "pass"]
     assert not_passing == [], not_passing
     assert report["coverage"]["component"]["covered"] == report["coverage"]["component"]["total"] == 8
     assert report["coverage"]["system"]["covered"] >= 6
+    # Model coverage on a same-team run: REQ-01, 04, 05, 06, 07, 08 and 09 of REQ-01 to REQ-12.
+    model = report["coverage"]["model"]
+    assert (model["covered"], model["total"]) == (7, 12)
+    assert testing.DESIGN_VERSION in model["basis"] and testing.MODEL_MAPPING_URL in model["basis"]
 
     # The run's key was revoked afterwards, and its requests were audited with the chain intact.
     assert conn.execute("SELECT COUNT(*) FROM api_key WHERE revoked = 0").fetchone()[0] == 0
@@ -176,7 +153,8 @@ def test_external_target_without_key_skips_key_checks(app, client):
     target = "https://pod-mate.example"
     sid = client.post("/tester/test/setup", json={"target_url": target}).json()["session_id"]
     report = client.post("/tester/test/run", json={"session_id": sid}).json()
-    assert report_problems(report, sid, target) == []
+    assert report_problems(report, sid, target, same_team=False) == []
+    assert "model" not in report["coverage"]          # omitted from cross-team reports
     outcomes = {r["test_id"]: r["outcome"] for r in report["results"]}
     assert outcomes["auth-missing-key"] == "pass"
     assert outcomes["auth-valid-key"] == "skip"
@@ -244,8 +222,8 @@ def test_target_setup_failure_is_forwarded(app, client):
 
     app.state.tester_client_factory = lambda target, is_self: Refusing()
     r = client.post("/tester/test/setup", json={"target_url": "https://pod-mate.example"})
-    assert r.status_code == 401 and r.json()["source"] == "system"
-    assert "reset token required" in r.json()["message"]
+    # Same status, message and source as the target's error.
+    assert r.json() == {"message": "reset token required", "source": "system"} and r.status_code == 401
 
 
 def test_server_errors_are_reported_as_system_errors(app, client):
@@ -269,3 +247,139 @@ def test_server_errors_are_reported_as_system_errors(app, client):
     report = client.post("/tester/test/run", json={"session_id": sid}).json()
     row = next(r for r in report["results"] if r["test_id"] == "integrity-chains")
     assert (row["outcome"], row["source"]) == ("error", "system")
+
+
+class FakeTarget:
+    """A target whose /test/setup answers with a fixed response or raises."""
+
+    def __init__(self, response=None, raises=None):
+        self.response, self.raises = response, raises
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def post(self, *a, **kw):
+        if self.raises:
+            raise self.raises
+        return self.response
+
+
+@pytest.mark.parametrize("fake,status,source", [
+    (FakeTarget(raises=httpx.ConnectTimeout("slow")), 500, "communication"),
+    (FakeTarget(raises=httpx.ConnectError("refused")), 500, "communication"),
+    (FakeTarget(httpx.Response(200, json={"session_id": "someone-else"})), 500, "system"),
+    (FakeTarget(httpx.Response(503, text="capacity reached")), 503, "system"),
+    (FakeTarget(httpx.Response(409, json={"message": "exists", "source": "unknown"})), 409, "unknown"),
+    (FakeTarget(raises=ValueError("bug")), 500, "tester"),
+])
+def test_setup_failures_have_the_right_status_and_source(app, client, fake, status, source):
+    app.state.tester_target_guard = lambda target: None
+    app.state.tester_client_factory = lambda target, is_self: fake
+    r = client.post("/tester/test/setup", json={"target_url": "https://pod-mate.example"})
+    assert (r.status_code, r.json()["source"]) == (status, source)
+    assert r.json()["message"]
+
+
+def _planned_ids(app, target=TARGET):
+    is_self = target == TARGET
+    return [c.test_id for c in testing.Suite("x", is_self, app.state.tester_tls_probe if is_self else None,
+                                             app.state.tester_now()).plan]
+
+
+def test_abort_before_any_test_keeps_a_report_with_every_planned_test(app, client):
+    def broken(target, is_self):
+        raise RuntimeError("client factory broke")
+    sid = client.post("/tester/test/setup", json={"target_url": TARGET}).json()["session_id"]
+    app.state.tester_client_factory = broken
+    run = client.post("/tester/test/run", json={"session_id": sid})
+    assert run.status_code == 500 and run.json()["source"] == "tester"
+    report = client.get("/tester/test/report", params={"session_id": sid}).json()
+    assert report_problems(report, sid, TARGET, same_team=True) == []
+    assert [r["test_id"] for r in report["results"]] == _planned_ids(app)
+    first, *rest = report["results"]
+    assert (first["outcome"], first["source"]) == ("error", "tester")
+    assert "client factory broke" in first["message"]
+    assert {r["outcome"] for r in rest} == {"skip"}
+    assert client.post("/tester/test/run", json={"session_id": sid}).status_code == 409   # even after an abort
+
+
+def test_abort_mid_run_keeps_recorded_outcomes(app, client, monkeypatch):
+    real = testing.Suite.execute
+    calls = []
+
+    def execute(self, check):
+        calls.append(check.test_id)
+        if len(calls) > 3:
+            raise RuntimeError("tester crashed")
+        return real(self, check)
+
+    monkeypatch.setattr(testing.Suite, "execute", execute)
+    sid = client.post("/tester/test/setup", json={"target_url": TARGET}).json()["session_id"]
+    assert client.post("/tester/test/run", json={"session_id": sid}).status_code == 500
+    report = client.get("/tester/test/report", params={"session_id": sid}).json()
+    assert report_problems(report, sid, TARGET, same_team=True) == []
+    rows = report["results"]
+    assert [r["test_id"] for r in rows] == _planned_ids(app)
+    assert [r["outcome"] for r in rows[:3]] == ["pass", "pass", "pass"]
+    assert (rows[3]["outcome"], rows[3]["source"]) == ("error", "tester")
+    assert {r["outcome"] for r in rows[4:]} == {"skip"}
+    assert "aborted" in report["coverage"]["system"]["basis"]
+
+
+def test_time_budget_skips_the_rest_instead_of_overrunning(app, client):
+    ticks = iter(range(0, 10_000, 10))        # every clock read is 10 s later
+    app.state.tester_monotonic = lambda: float(next(ticks))
+    app.state.tester_budget = 30.0
+    sid = client.post("/tester/test/setup", json={"target_url": TARGET}).json()["session_id"]
+    run = client.post("/tester/test/run", json={"session_id": sid})
+    assert run.status_code == 200
+    report = run.json()
+    assert report_problems(report, sid, TARGET, same_team=True) == []
+    skipped = [r for r in report["results"] if "time budget" in r["message"]]
+    assert skipped and all(r["outcome"] == "skip" for r in skipped)
+    assert report["results"][-1] == skipped[-1]
+
+
+def test_invalid_run_request_does_not_consume_the_session(client):
+    sid = client.post("/tester/test/setup", json={"target_url": TARGET}).json()["session_id"]
+    assert client.post("/tester/test/run", content=b"not json").status_code == 400
+    assert client.post("/tester/test/run", json={"session_id": sid}).status_code == 200
+
+
+def test_openapi_descriptions_cover_the_interface(app, client):
+    system = client.get("/test/openapi.json").json()
+    tester = client.get("/tester/test/openapi.json").json()
+    assert client.get("/system/test/openapi.json").json() == system
+    assert set(tester["paths"]) == {"/test/setup", "/test/run", "/test/report"}
+    served = {route.path for route in app.routes
+              if route.path.startswith(("/v1/", "/health")) or route.path in ("/test/setup", "/test/report")}
+    assert served <= set(system["paths"]), served - set(system["paths"])
+    assert tester["info"]["version"] == system["info"]["version"] == testing.INTERFACE_VERSION
+    assert client.get("/test").json()["interface_version"] == testing.INTERFACE_VERSION
+
+
+def test_report_format_rules_catch_bad_reports():
+    good = {"session_id": "s", "target_url": "https://t", "results": [
+        {"test_id": "a", "outcome": "pass", "message": "ok"}],
+        "coverage": {m: {"covered": None, "total": None, "basis": "n/a"} for m in ("code", "component", "system")}}
+    assert report_problems(good, "s", "https://t", same_team=False) == []
+    bad = {**good, "results": [{"test_id": "a", "outcome": "error", "message": "x"},
+                               {"test_id": "a", "outcome": "maybe", "message": ""}],
+           "coverage": {**good["coverage"], "component": {"covered": 3, "total": 2, "basis": "b"},
+                        "model": {"covered": 0, "total": 0, "basis": "b"}}}
+    problems = " | ".join(report_problems(bad, "s", "https://t", same_team=False))
+    for expected in ("repeat", "needs a source", "outcome must be", "message must be nonempty",
+                     "coverage.component counts", "coverage.model must be omitted"):
+        assert expected in problems, expected
+
+
+def test_crosscheck_records_a_clean_run(client):
+    from sec450.crosscheck import crosscheck, summary
+    rec = crosscheck(TARGET + "/tester", TARGET, True, 30, 60, client=client)
+    assert rec["problems"] == [], rec["problems"]
+    assert rec["setup"]["status"] == 201 and rec["run"]["status"] == 200
+    assert rec["system_report"]["status"] == 200
+    assert "format problems: none" in summary(rec)

@@ -1,0 +1,154 @@
+openapi: 3.1.1
+info:
+  title: SEC450 Tester Interface (Team 102)
+  version: 0.4.2
+  description: >
+    Team 102's tester for the course's cross-team testing interface. It runs the SEC450 suite
+    against a target system and reports the results and coverage. No credentials are needed.
+    Spec: https://github.com/dredinbo15/sec450/blob/main/docs/testing-interface.md
+servers:
+  - url: "https://seclog.redinbo.win/tester"
+paths:
+  /test/setup:
+    post:
+      summary: Create a session and wait for system setup to succeed
+      description: >
+        Generates a UUID session ID, passes it to the target's POST /test/setup with
+        {"session_id", "setup": {}} and returns it once the target confirms the same ID.
+        If the target's setup returns an error, its status, message and source are returned unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_url]
+              properties:
+                target_url:
+                  type: string
+                  format: uri
+                  description: The target system's base URL (public https://, no /test suffix).
+      responses:
+        '201':
+          description: System ready; same session ID returned by tester and system
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SessionId'}
+        '400':
+          description: Invalid request, or a target that is not a public https:// host
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '500':
+          description: >
+            The tester failed (source tester), the target could not be reached or timed out
+            (source communication), or the target answered without confirming the session (source system)
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        default:
+          description: The target's setup error, forwarded with the same status, message and source
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /test/run:
+    post:
+      summary: Run the tester sequence and return the complete report
+      description: >
+        Runs the suite once for a prepared session, within 120 s including every target call.
+        A second run of the same session gets 409, including after an abort.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SessionId'}
+      responses:
+        '200':
+          description: Complete tester suite report with results and coverage
+          content: {application/json: {schema: {$ref: '#/components/schemas/SuiteReport'}}}
+        '400':
+          description: Invalid request (does not consume the session)
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '404':
+          description: Unknown session
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '409':
+          description: The session is running or has already run
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '500':
+          description: The tester aborted; GET /test/report returns the results recorded before it
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /test/report:
+    get:
+      summary: Retrieve the stored report without running tests
+      parameters:
+        - name: session_id
+          in: query
+          required: true
+          schema: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: Stored tester suite report with results and coverage
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuiteReport'}
+        '400':
+          description: No session_id given
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '404':
+          description: Unknown session
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '409':
+          description: Execution has not ended; retry the lookup later
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+components:
+  schemas:
+    SessionId:
+      type: object
+      required: [session_id]
+      properties:
+        session_id: {type: string, minLength: 1, maxLength: 128}
+    Error:
+      type: object
+      required: [message, source]
+      properties:
+        message: {type: string, minLength: 1}
+        source: {type: string, enum: [tester, system, communication, unknown]}
+    Result:
+      type: object
+      required: [test_id, outcome, message]
+      properties:
+        test_id: {type: string, minLength: 1}
+        outcome: {type: string, enum: [pass, fail, error, skip]}
+        message: {type: string, minLength: 1}
+        source:
+          type: string
+          enum: [tester, system, communication, unknown]
+          description: Present on error results only.
+      if:
+        properties: {outcome: {const: error}}
+      then:
+        required: [source]
+    Measure:
+      type: object
+      required: [covered, total, basis]
+      properties:
+        covered: {type: [integer, 'null'], minimum: 0}
+        total: {type: [integer, 'null'], minimum: 0}
+        basis: {type: string, minLength: 1}
+      description: Both counts are null when the measure is unavailable; covered never exceeds total.
+    SuiteReport:
+      type: object
+      required: [session_id, target_url, results, coverage]
+      properties:
+        session_id: {type: string, minLength: 1}
+        target_url: {type: string, format: uri}
+        results:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/Result'}
+          description: Every planned test exactly once, in execution order.
+        coverage:
+          type: object
+          required: [code, component, system]
+          properties:
+            code: {$ref: '#/components/schemas/Measure'}
+            component: {$ref: '#/components/schemas/Measure'}
+            system: {$ref: '#/components/schemas/Measure'}
+            model:
+              $ref: '#/components/schemas/Measure'
+              description: Only when the target is Team 102's own system; omitted from cross-team reports.

@@ -1,0 +1,228 @@
+openapi: 3.1.1
+info:
+  title: SEC450 System Interface (Team 102)
+  version: 0.4.2
+  description: >
+    Team 102's system: the course's /test endpoints plus the SEC450 query API (REQ-05, REQ-09).
+    Every path is also served under /system. /v1 requests need a read-only API key from Team 102,
+    are limited to 60 requests per minute per key and are audited.
+    Spec: https://github.com/dredinbo15/sec450/blob/main/docs/testing-interface.md
+servers:
+  - url: "https://seclog.redinbo.win"
+  - url: "https://seclog.redinbo.win/system"
+paths:
+  /test/setup:
+    post:
+      summary: Register a test session
+      description: >
+        Registers the session and returns the same ID. It does not reset or delete data: raw log
+        lines are immutable and hash-chained (REQ-08), and the lab's traffic generator keeps running.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [session_id]
+              properties:
+                session_id: {type: string, minLength: 1, maxLength: 128}
+                setup: {type: object, description: "No starting data is needed; send {}."}
+      responses:
+        '201':
+          description: Session ready
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SessionId'}
+        '400':
+          description: Invalid body
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '409':
+          description: The session ID already exists
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /test/report:
+    get:
+      summary: Code coverage measured for the session
+      parameters:
+        - name: session_id
+          in: query
+          required: true
+          schema: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: The session's code coverage
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [session_id, coverage]
+                properties:
+                  session_id: {type: string}
+                  coverage:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: {$ref: '#/components/schemas/Measure'}
+        '400':
+          description: No session_id given
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '404':
+          description: Unknown session
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /health:
+    get:
+      summary: Liveness check
+      responses:
+        '200':
+          description: The API is up
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ok}
+  /v1/events:
+    get:
+      summary: Parsed events, newest first
+      security: [{bearer: []}]
+      parameters: &query
+        - {name: start, in: query, schema: {type: string, format: date-time},
+           description: ISO 8601 with a UTC offset; default end minus 24 h}
+        - {name: end, in: query, schema: {type: string, format: date-time}, description: Default now}
+        - {name: source_ip, in: query, schema: {type: string}, description: IPv4 or IPv6}
+        - {name: user, in: query, schema: {type: string}}
+        - {name: severity, in: query, schema: {type: string, enum: [low, medium, high, critical]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 100}}
+      responses:
+        '200':
+          description: Matching events
+          content: {application/json: {schema: {$ref: '#/components/schemas/Envelope'}}}
+        '400': &bad
+          description: Invalid or unknown parameter, start not before end, or a span over 31 days; no data
+          content: {application/json: {schema: {$ref: '#/components/schemas/QueryError'}}}
+        '401': &unauth
+          description: Missing, invalid or revoked API key (WWW-Authenticate Bearer); no data
+          content: {application/json: {schema: {$ref: '#/components/schemas/QueryError'}}}
+        '429': &limited
+          description: Rate limit exceeded; see Retry-After
+          content: {application/json: {schema: {$ref: '#/components/schemas/QueryError'}}}
+  /v1/logs:
+    get:
+      summary: Raw log lines behind events, with credentials masked
+      security: [{bearer: []}]
+      parameters: *query
+      responses:
+        '200':
+          description: Matching log lines
+          content: {application/json: {schema: {$ref: '#/components/schemas/Envelope'}}}
+        '400': *bad
+        '401': *unauth
+        '429': *limited
+  /v1/clusters:
+    get:
+      summary: Flagged clusters, with the advisory AI assessment kept apart from the rule severity
+      security: [{bearer: []}]
+      parameters: *query
+      responses:
+        '200':
+          description: Matching clusters
+          content: {application/json: {schema: {$ref: '#/components/schemas/Envelope'}}}
+        '400': *bad
+        '401': *unauth
+        '429': *limited
+  /v1/reports:
+    get:
+      summary: Reports for high and critical clusters
+      security: [{bearer: []}]
+      parameters: *query
+      responses:
+        '200':
+          description: Matching reports
+          content: {application/json: {schema: {$ref: '#/components/schemas/Envelope'}}}
+        '400': *bad
+        '401': *unauth
+        '429': *limited
+  /v1/reports/{report_id}:
+    get:
+      summary: One report
+      security: [{bearer: []}]
+      parameters:
+        - {name: report_id, in: path, required: true, schema: {type: string, pattern: '^[1-9][0-9]{0,17}$'}}
+      responses:
+        '200':
+          description: The report (REQ-06 fields in body)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [report_id, cluster_id, generated_at, body]
+                properties:
+                  report_id: {type: integer}
+                  cluster_id: {type: integer}
+                  generated_at: {type: string}
+                  body: {type: object}
+        '400': *bad
+        '401': *unauth
+        '404':
+          description: No such report
+          content: {application/json: {schema: {$ref: '#/components/schemas/QueryError'}}}
+        '429': *limited
+  /v1/integrity:
+    get:
+      summary: Verify the batch and audit hash chains
+      security: [{bearer: []}]
+      responses:
+        '200':
+          description: Each chain is intact or names its first mismatch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batches, audit]
+                properties:
+                  batches: {type: object}
+                  audit: {type: object}
+        '400': *bad
+        '401': *unauth
+        '429': *limited
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  schemas:
+    SessionId:
+      type: object
+      required: [session_id]
+      properties:
+        session_id: {type: string, minLength: 1, maxLength: 128}
+    Error:
+      type: object
+      required: [message, source]
+      properties:
+        message: {type: string, minLength: 1}
+        source: {type: string, enum: [tester, system, communication, unknown]}
+    QueryError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+    Measure:
+      type: object
+      required: [covered, total, basis]
+      properties:
+        covered: {type: [integer, 'null'], minimum: 0}
+        total: {type: [integer, 'null'], minimum: 0}
+        basis: {type: string, minLength: 1}
+    Envelope:
+      type: object
+      required: [query, count, collection_gaps]
+      description: >
+        The query echoed back, the result count, collection gaps overlapping the range (REQ-07),
+        and the items under events, logs, clusters or reports.
+      properties:
+        query: {type: object}
+        count: {type: integer, minimum: 0}
+        collection_gaps: {type: array, items: {type: object}}
+        events: {type: array, items: {type: object}}
+        logs: {type: array, items: {type: object}}
+        clusters: {type: array, items: {type: object}}
+        reports: {type: array, items: {type: object}}

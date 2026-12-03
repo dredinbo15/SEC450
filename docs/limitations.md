@@ -33,7 +33,7 @@ Known limitations of the SEC450 system as of 2026-11-19, after the move to Postg
 15. **Keys are all-or-nothing (DD-11).** Keys are static bearer tokens, not OAuth or mTLS, and every key can read everything, including masked raw lines through `/v1/logs`. Keys are held outside Team 102 by the pod (`k_d8b1ba15039d`) and the other team (`k_fe76c0090479`).
 16. **The rate limiter is in memory.** It resets when the API restarts and wouldn't hold across more than one API process.
 17. **Unauthenticated requests aren't rate-limited.** Bad-key requests get 401, but each still adds an audit entry. Only Cloudflare stands in front of a flood.
-18. **Public course endpoints.** `/test`, `/system/test` and `/tester` need no credentials, as the course requires. Test sessions are held in memory and are lost when the API restarts.
+18. **Public course endpoints.** `/test`, `/system/test` and `/tester` need no credentials, as the course requires. Test sessions and tester reports are held in memory and are lost when the API restarts (the course allows this). Past 2,000 sessions, the oldest ones that never ran are dropped first.
 19. **The dashboard has no login (DD-16).** It relies on Cloudflare Access in front of its tunnel.
 20. **The direct port uses a self-signed certificate.** Only the Cloudflare hostname has a publicly trusted one.
 21. **Usage counts are partial.** `sec450.usage` counts audited `/v1` requests only. It leaves out `/health`, `/test`, and anything Cloudflare or TLS refuses first.

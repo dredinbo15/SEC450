@@ -1,12 +1,15 @@
 """Course testing interface: the system and tester /test endpoints (docs/testing-interface.md).
 
+Implements the course's cross-team testing interface, version 0.4.2.
+
 System (base URL https://seclog.redinbo.win, or the same with /system appended):
     POST /test/setup   {session_id, setup}  -> 201 {session_id}
     GET  /test/report?session_id=...        -> 200 {session_id, coverage: {code}}
 Tester (base URL https://seclog.redinbo.win/tester):
     POST /test/setup   {target_url}         -> 201 {session_id}, after the target's setup confirms it
-    POST /test/run     {session_id}         -> 200 suite report (runs once per session)
-    GET  /test/report?session_id=...        -> 200 the stored suite report
+    POST /test/run     {session_id}         -> 200 suite report (runs once per session), 500 if aborted
+    GET  /test/report?session_id=...        -> 200 the stored suite report, 409 before the suite ends
+OpenAPI descriptions of both: GET /test/openapi.json and GET /tester/test/openapi.json.
 
 Errors on these endpoints are {"message", "source"}. None of them need an API key: system setup
 only registers the session (it never deletes collected logs, which REQ-08 keeps immutable), and
@@ -20,16 +23,19 @@ import logging
 import socket
 import ssl
 import threading
+import time
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
+import yaml
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -40,19 +46,33 @@ from ..keys import create_key, revoke_key
 
 log = logging.getLogger(__name__)
 
+INTERFACE_VERSION = "0.4.2"
+SPEC_URL = "https://github.com/dredinbo15/sec450/blob/main/docs/testing-interface.md"
+OPENAPI_DIR = Path(__file__).with_name("openapi")
+
 # The list endpoint the auth and query checks call: ours, or the incident list for targets
 # whose OpenAPI document publishes the pod's incident API instead (see detect_events_path).
 EVENTS_PATH = "/v1/events"
 INCIDENTS_PATH = "/api/v1/incidents"
+EVENTS_OP = "GET /v1/events"
 # The operations of our interface (README REQ-05, REQ-09 and this module) the suite can exercise.
-OPERATIONS = ("GET /health", "GET /v1/events", "GET /v1/clusters", "GET /v1/reports",
+OPERATIONS = ("GET /health", EVENTS_OP, "GET /v1/clusters", "GET /v1/reports",
               "GET /v1/reports/{id}", "GET /v1/integrity", "POST /test/setup", "GET /test/report")
 ACCEPTANCE_CRITERIA = 30          # AC-01 to AC-30 in README.md
+# Model coverage (same-team runs only): the design requirements of this milestone, REQ-01 to
+# REQ-12 in README.md. Bump DESIGN_VERSION whenever that list or the mapping in the doc changes.
+DESIGN_REQUIREMENTS = tuple(f"REQ-{i:02d}" for i in range(1, 13))
+DESIGN_VERSION = "2026-12-03"
+MODEL_MAPPING_URL = SPEC_URL + "#model-coverage"
 REPORT_FIELDS = ("summary", "matched_rule", "requester", "data_destination", "timeline",
                  "ai_assessment", "raw_lines", "integrity")       # REQ-06
-MAX_SESSIONS = 500                # oldest sessions are forgotten past this (memory bound)
-REQUEST_TIMEOUT = 20.0
+AI_LABEL = "AI-generated, advisory only"                           # REQ-04, sec450/api/query.py
+TLS_TESTS = ("tls-plain-http-refused", "tls-1.2-accepted", "tls-1.3-accepted")
+MAX_SESSIONS = 2000               # memory bound; never-run tester sessions are forgotten first
+REQUEST_TIMEOUT = 20.0            # per target request
+SUITE_BUDGET = 100.0              # seconds for a whole run; the registered tester run limit is 120 s
 SOURCES = ("tester", "system", "communication", "unknown")
+EVALUATED = ("pass", "fail")      # outcomes that count as evaluating a criterion or requirement
 
 ClientFactory = Callable[[str, bool], httpx.Client]   # (target_url, target_is_this_deployment)
 TargetGuard = Callable[[str], str | None]             # returns why a target is refused, or None
@@ -79,7 +99,7 @@ def _session_id(value: Any) -> str | None:
 class TesterSession:
     target_url: str
     is_self: bool
-    state: str = "ready"            # ready -> running -> done
+    state: str = "ready"            # ready -> running -> done (finished or aborted)
     report: dict[str, Any] | None = None
 
 
@@ -93,6 +113,16 @@ class Registry:
     def trim(d: OrderedDict) -> None:
         while len(d) > MAX_SESSIONS:
             d.popitem(last=False)
+
+    def trim_tester(self) -> None:
+        """Reports are kept until the instance stops (the course rule); past MAX_SESSIONS the
+        oldest sessions that never ran go first, and a stored report only if none is left."""
+        while len(self.tester) > MAX_SESSIONS:
+            idle = next((sid for sid, s in self.tester.items() if s.state == "ready"), None)
+            if idle is None:
+                self.tester.popitem(last=False)
+            else:
+                del self.tester[idle]
 
 
 def public_target_guard(target_url: str) -> str | None:
@@ -151,34 +181,67 @@ class _ServerError(Exception):
     pass
 
 
-def _fixed(outcome: str, message: str) -> tuple[str, str]:
-    return outcome, message
+@dataclass(frozen=True)
+class Check:
+    """One planned test. ops, acs and reqs are what it exercises (component coverage) and
+    evaluates (system and model coverage); see the mapping table in docs/testing-interface.md."""
+    test_id: str
+    fn: Callable[[], tuple[str, str]]
+    ops: tuple[str, ...] = ()
+    acs: tuple[str, ...] = ()
+    reqs: tuple[str, ...] = ()
+    needs_key: bool = False
 
 
 class Suite:
-    """One run of the checks against a target system base URL."""
+    """One run of the checks against a target system base URL.
 
-    def __init__(self, http: httpx.Client, session_id: str, key: str | None,
-                 tls_probe: TlsProbe | None, now: datetime, events_path: str = EVENTS_PATH) -> None:
-        self.http, self.session_id, self.key, self.tls_probe, self.now = http, session_id, key, tls_probe, now
-        self.events_path = events_path
-        self.events_op = f"GET {events_path}"
-        self.operations = tuple(self.events_op if op == "GET /v1/events" else op for op in OPERATIONS)
+    The plan is fixed when the suite is built, so every planned test appears in the report
+    exactly once: executed, skipped, or marked as prevented when the run aborts.
+    """
+
+    def __init__(self, session_id: str, is_self: bool, tls_probe: TlsProbe | None, now: datetime,
+                 http: httpx.Client | None = None, key: str | None = None,
+                 clock: Callable[[], float] = time.monotonic, budget: float = SUITE_BUDGET) -> None:
+        self.session_id, self.is_self, self.tls_probe, self.now = session_id, is_self, tls_probe, now
+        self.http, self.key, self.clock = http, key, clock
+        self.deadline = clock() + budget
+        self.budget = budget
+        self.events_path = EVENTS_PATH
         self.results: list[dict[str, Any]] = []
         self.ops: set[str] = {"POST /test/setup"}   # the target's setup confirmed this session
         self.acs: set[str] = set()
+        self.reqs: set[str] = set()
+        self.aborted: str | None = None
+        self._tls_results: dict[str, tuple[str, str]] | None = None
         self.code_coverage: dict[str, Any] = {
             "covered": None, "total": None, "basis": "the target's system report gave no code coverage"}
+        self.plan = self._plan()
+
+    @property
+    def events_op(self) -> str:
+        return f"GET {self.events_path}"
+
+    def _op(self, op: str) -> str:
+        return self.events_op if op == EVENTS_OP else op
+
+    @property
+    def operations(self) -> tuple[str, ...]:
+        return tuple(self._op(op) for op in OPERATIONS)
 
     # -- helpers -----------------------------------------------------------------------------
     def get(self, path: str, params: dict[str, str] | None = None,
             auth: str | None = "key") -> httpx.Response:
+        if self.http is None:
+            raise RuntimeError("no HTTP client for the target")
         headers = {}
         if auth == "key" and self.key:
             headers["Authorization"] = f"Bearer {self.key}"
         elif auth not in (None, "key"):
             headers["Authorization"] = auth
-        r = self.http.get(path, params=params, headers=headers)
+        # Never let one request outlast the suite's budget (the registered tester run limit).
+        timeout = max(1.0, min(REQUEST_TIMEOUT, self.deadline - self.clock()))
+        r = self.http.get(path, params=params, headers=headers, timeout=timeout)
         if r.status_code >= 500:
             raise _ServerError(f"GET {path} returned HTTP {r.status_code}: {r.text[:200]}")
         return r
@@ -187,30 +250,40 @@ class Suite:
     def ts(dt: datetime) -> str:
         return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    def check(self, test_id: str, ops: tuple[str, ...], acs: tuple[str, ...],
-              fn: Callable[[], tuple[str, str]], needs_key: bool = False) -> None:
-        source = None
-        if needs_key and not self.key:
-            outcome, message = "skip", "the tester holds no API key for this target"
-        else:
-            try:
-                outcome, message = fn()
-            except _ServerError as exc:
-                outcome, message, source = "error", str(exc), "system"
-            except httpx.TimeoutException:
-                outcome, message, source = "error", "request timed out", "communication"
-            except httpx.TransportError as exc:
-                outcome, message, source = "error", f"connection failed: {exc}", "communication"
-            except Exception as exc:   # a bug in a check must not abort the suite
-                log.exception("tester check %s failed", test_id)
-                outcome, message, source = "error", f"tester error: {type(exc).__name__}: {exc}", "tester"
-        row: dict[str, Any] = {"test_id": test_id, "outcome": outcome, "message": message or outcome}
-        if source:
-            row["source"] = source
+    def _record(self, check: Check, outcome: str, message: str, source: str | None = None) -> None:
+        row: dict[str, Any] = {"test_id": check.test_id, "outcome": outcome, "message": message or outcome}
+        if outcome == "error":
+            row["source"] = source if source in SOURCES else "unknown"
         self.results.append(row)
-        if outcome != "skip":
-            self.ops.update(ops)
-            self.acs.update(acs)
+        # Component coverage: the operation was exercised if the target answered (pass, fail, or a
+        # 5xx it reported). System and model coverage: only tests that could be evaluated count.
+        if outcome in EVALUATED or (outcome == "error" and source == "system"):
+            self.ops.update(self._op(op) for op in check.ops)
+        if outcome in EVALUATED:
+            self.acs.update(check.acs)
+            self.reqs.update(check.reqs)
+
+    def execute(self, check: Check) -> None:
+        if check.needs_key and not self.key:
+            self._record(check, "skip", "the tester holds no API key for this target")
+            return
+        if self.clock() >= self.deadline:
+            self._record(check, "skip", f"not executed: the suite's {self.budget:.0f} s time budget ran out")
+            return
+        try:
+            outcome, message = check.fn()
+        except _ServerError as exc:
+            self._record(check, "error", str(exc), "system")
+        except httpx.TimeoutException:
+            self._record(check, "error", "the request timed out; no response was available to evaluate",
+                         "communication")
+        except httpx.TransportError as exc:
+            self._record(check, "error", f"connection failed: {exc}", "communication")
+        except Exception as exc:   # a bug in a check must not abort the suite
+            log.exception("tester check %s failed", check.test_id)
+            self._record(check, "error", f"tester error: {type(exc).__name__}: {exc}", "tester")
+        else:
+            self._record(check, outcome, message)
 
     @staticmethod
     def expect(r: httpx.Response, status: int, what: str) -> tuple[str, str]:
@@ -227,16 +300,17 @@ class Suite:
             return "fail", f"{what}: 400 body must have an error and no data, got {r.text[:200]}"
         return "pass", f"{what}: HTTP 400 with an error body and no data"
 
-    # -- checks ------------------------------------------------------------------------------
-    def run(self) -> None:
+    # -- plan --------------------------------------------------------------------------------
+    def _plan(self) -> list[Check]:
         now = self.now
-        self.check("health", ("GET /health",), (), self._health)
-        self.check("system-test-report", ("GET /test/report",), (), self._system_report)
-        self.check("auth-missing-key", (self.events_op,), ("AC-24",), lambda: self._auth(None))
-        self.check("auth-wrong-key", (self.events_op,), ("AC-24",),
-                   lambda: self._auth("Bearer sec450_not_a_real_key"))
-        self.check("auth-valid-key", (self.events_op,), ("AC-24",), self._valid_key, needs_key=True)
-
+        ev = (EVENTS_OP,)
+        plan = [
+            Check("health", self._health, ("GET /health",)),
+            Check("system-test-report", self._system_report, ("GET /test/report",)),
+            Check("auth-missing-key", lambda: self._auth(None), ev, ("AC-24",), ("REQ-09",)),
+            Check("auth-wrong-key", lambda: self._auth("Bearer sec450_not_a_real_key"), ev, ("AC-24",), ("REQ-09",)),
+            Check("auth-valid-key", self._valid_key, ev, ("AC-24",), ("REQ-09",), needs_key=True),
+        ]
         invalid = [
             ("param-start-after-end", {"start": self.ts(now), "end": self.ts(now - timedelta(hours=1))}),
             ("param-span-31-days-plus-1s", {"start": self.ts(now - timedelta(days=31, seconds=1)),
@@ -248,44 +322,70 @@ class Suite:
             ("param-limit-1001", {"limit": "1001"}),
             ("param-unknown", {"foo": "bar"}),
         ]
-        for test_id, params in invalid:
-            self.check(test_id, (self.events_op,), ("AC-14",),
-                       partial(self.expect_400, test_id, params), needs_key=True)
+        plan += [Check(tid, partial(self.expect_400, tid, params), ev, ("AC-14",), ("REQ-05",), needs_key=True)
+                 for tid, params in invalid]
         valid = [
             ("param-span-31-days", {"start": self.ts(now - timedelta(days=31)), "end": self.ts(now)}),
             ("param-ipv6", {"source_ip": "2001:db8::1"}),
             ("param-limit-1", {"limit": "1"}),
             ("param-limit-1000", {"limit": "1000"}),
         ]
-        for test_id, params in valid:
-            self.check(test_id, (self.events_op,), ("AC-14",),
-                       partial(self._expect_events_200, test_id, params), needs_key=True)
-
-        self.check("events-collected", (self.events_op,), (), self._events_collected, needs_key=True)
-        self.check("filter-source-ip", (self.events_op,), ("AC-13",), self._filter_source_ip, needs_key=True)
-        self.check("clusters-list", ("GET /v1/clusters",), ("AC-13",), self._clusters, needs_key=True)
-        self.check("filter-severity", ("GET /v1/clusters",), ("AC-13",), self._filter_severity, needs_key=True)
-        self.check("reports-list", ("GET /v1/reports",), ("AC-13",), self._reports, needs_key=True)
-        self.check("report-bad-id", ("GET /v1/reports/{id}",), ("AC-14",), self._report_bad_id, needs_key=True)
-        self.check("report-content", ("GET /v1/reports/{id}",), ("AC-15",), self._report_content, needs_key=True)
+        plan += [Check(tid, partial(self._expect_events_200, tid, params), ev, ("AC-14",), ("REQ-05",),
+                       needs_key=True) for tid, params in valid]
+        plan += [
+            Check("events-collected", self._events_collected, ev, (), ("REQ-01",), needs_key=True),
+            Check("collection-gaps-reported", self._collection_gaps, ev, (), ("REQ-07",), needs_key=True),
+            Check("filter-source-ip", self._filter_source_ip, ev, ("AC-13",), ("REQ-05",), needs_key=True),
+            Check("clusters-list", self._clusters, ("GET /v1/clusters",), ("AC-13",), ("REQ-05",), needs_key=True),
+            Check("filter-severity", self._filter_severity, ("GET /v1/clusters",), ("AC-13",), ("REQ-05",),
+                  needs_key=True),
+            Check("ai-assessment-advisory", self._ai_advisory, ("GET /v1/clusters",), (), ("REQ-04",),
+                  needs_key=True),
+            Check("reports-list", self._reports, ("GET /v1/reports",), ("AC-13",), ("REQ-05",), needs_key=True),
+            Check("report-bad-id", self._report_bad_id, ("GET /v1/reports/{id}",), ("AC-14",), ("REQ-05",),
+                  needs_key=True),
+            Check("report-content", self._report_content, ("GET /v1/reports/{id}",), ("AC-15",),
+                  ("REQ-06", "REQ-08"), needs_key=True),
+        ]
         if self.tls_probe is None:
-            self.check("tls-versions", (), ("AC-23",),
-                       lambda: ("skip", "TLS versions are only probed when the tester runs beside the target"))
+            plan.append(Check("tls-versions", lambda: (
+                "skip", "TLS versions are only probed when the tester runs beside the target"),
+                (), ("AC-23",), ("REQ-09",)))
         else:
-            for test_id, outcome, message in self._tls():
-                self.check(test_id, (), ("AC-23",), partial(_fixed, outcome, message))
+            plan += [Check(tid, partial(self._tls, tid), (), ("AC-23",), ("REQ-09",)) for tid in TLS_TESTS]
         # Last, so the audit chain it verifies includes this run's requests.
-        self.check("integrity-chains", ("GET /v1/integrity",), ("AC-21", "AC-26"), self._integrity, needs_key=True)
+        plan.append(Check("integrity-chains", self._integrity, ("GET /v1/integrity",), ("AC-21", "AC-26"),
+                          ("REQ-08", "REQ-09"), needs_key=True))
+        return plan
 
+    # -- run ---------------------------------------------------------------------------------
+    def run(self) -> None:
+        for check in self.plan[len(self.results):]:
+            self.execute(check)
+
+    def abort(self, reason: str) -> None:
+        """Keep recorded outcomes; the test the abort prevented is an error with source tester,
+        and the tests after it were not executed (skip)."""
+        self.aborted = reason
+        remaining = self.plan[len(self.results):]
+        for i, check in enumerate(remaining):
+            if i == 0:
+                self._record(check, "error", f"prevented by the tester abort: {reason}", "tester")
+            else:
+                self._record(check, "skip", "not executed: the tester aborted")
+
+    # -- checks ------------------------------------------------------------------------------
     def _expect_events_200(self, what: str, params: dict[str, str]) -> tuple[str, str]:
         return self.expect(self.get(self.events_path, params), 200, what)
 
-    def _tls(self) -> list[tuple[str, str, str]]:
-        try:
-            return self.tls_probe() if self.tls_probe else []
-        except Exception as exc:   # report it as a tester error rather than abort
-            log.exception("TLS probe failed")
-            return [("tls-versions", "error", f"tester error: {exc}")]
+    def _tls(self, test_id: str) -> tuple[str, str]:
+        if self._tls_results is None:
+            if self.tls_probe is None:
+                raise RuntimeError("no TLS probe for this target")
+            self._tls_results = {tid: (outcome, message) for tid, outcome, message in self.tls_probe()}
+        if test_id not in self._tls_results:
+            raise RuntimeError(f"the TLS probe gave no result for {test_id}")
+        return self._tls_results[test_id]
 
     def _health(self) -> tuple[str, str]:
         r = self.get("/health", auth=None)
@@ -297,10 +397,18 @@ class Suite:
         r = self.get("/test/report", {"session_id": self.session_id}, auth=None)
         if r.status_code != 200:
             return "fail", f"system /test/report returned {r.status_code}: {r.text[:200]}"
-        code = (r.json().get("coverage") or {}).get("code")
-        if not isinstance(code, dict) or not code.get("basis"):
+        body = r.json()
+        if body.get("session_id") != self.session_id:
+            return "fail", "system report did not return this session_id"
+        code = (body.get("coverage") or {}).get("code")
+        if not isinstance(code, dict) or not isinstance(code.get("basis"), str) or not code["basis"]:
             return "fail", "system report has no coverage.code with a basis"
-        self.code_coverage = {"covered": code.get("covered"), "total": code.get("total"), "basis": code["basis"]}
+        covered, total = code.get("covered"), code.get("total")
+        counts_ok = (covered is None and total is None) or (
+            isinstance(covered, int) and isinstance(total, int) and 0 <= covered <= total)
+        if not counts_ok:
+            return "fail", f"system report coverage.code counts are invalid: covered={covered}, total={total}"
+        self.code_coverage = {"covered": covered, "total": total, "basis": code["basis"]}
         return "pass", "system report returned coverage.code"
 
     def _auth(self, header: str | None) -> tuple[str, str]:
@@ -329,6 +437,15 @@ class Suite:
         if r.json()["count"] < 1:
             return "fail", "no events collected in the last 24 hours (is the lab running?)"
         return "pass", f"latest event at {r.json()['events'][0].get('ts')}"
+
+    def _collection_gaps(self) -> tuple[str, str]:
+        r = self.get(self.events_path, {"limit": "1"})
+        if r.status_code != 200:
+            return "fail", f"expected 200, got {r.status_code}"
+        gaps = r.json().get("collection_gaps")
+        if not isinstance(gaps, list):
+            return "fail", "query response has no collection_gaps list (REQ-07)"
+        return "pass", f"query response lists {len(gaps)} collection gaps in the last 24 hours"
 
     def _filter_source_ip(self) -> tuple[str, str]:
         # The newest events are often lines without a requester: sshd healthcheck disconnects
@@ -362,6 +479,23 @@ class Suite:
         if wrong:
             return "fail", f"severity=high returned {len(wrong)} clusters of other severities"
         return "pass", f"severity=high returned {len(clusters)} clusters, all high"
+
+    def _ai_advisory(self) -> tuple[str, str]:
+        """REQ-04: the AI result is labeled AI-generated and advisory, and kept apart from the
+        rule-assigned severity (its recommendation is a separate field)."""
+        start = self.ts(self.now - timedelta(days=7))
+        r = self.get("/v1/clusters", {"start": start, "limit": "1000"})
+        if r.status_code != 200:
+            return "fail", f"expected 200, got {r.status_code}"
+        triaged = [c for c in r.json().get("clusters", []) if c.get("ai_assessment")]
+        if not triaged:
+            return "skip", "no cluster in the last 7 days has an AI assessment"
+        bad = [c.get("cluster_id") for c in triaged
+               if c["ai_assessment"].get("label") != AI_LABEL
+               or "recommended_severity" not in c["ai_assessment"] or not c.get("severity")]
+        if bad:
+            return "fail", f"clusters {bad[:5]} lack the advisory label or a separate rule severity"
+        return "pass", f"{len(triaged)} triaged clusters labeled '{AI_LABEL}' with the rule severity kept apart"
 
     def _reports(self) -> tuple[str, str]:
         r = self.get("/v1/reports")
@@ -406,21 +540,83 @@ class Suite:
         return "pass", (f"batch chain intact ({batches.get('batches')} batches), "
                         f"audit chain intact ({audit.get('entries')} entries)")
 
+    # -- report ------------------------------------------------------------------------------
     def report(self, target_url: str) -> dict[str, Any]:
-        return {
-            "session_id": self.session_id,
-            "target_url": target_url,
-            "results": self.results,
-            "coverage": {
-                "code": self.code_coverage,
-                "component": {"covered": len(self.ops), "total": len(self.operations),
-                              "basis": "operations of the SEC450 interface (" + ", ".join(self.operations)
-                                       + ") exercised by an executed test"},
-                "system": {"covered": len(self.acs), "total": ACCEPTANCE_CRITERIA,
-                           "basis": "acceptance criteria AC-01 to AC-30 (README.md) exercised by an executed test: "
-                                    + (", ".join(sorted(self.acs)) or "none")},
-            },
+        note = f"; the tester aborted ({self.aborted}), so this counts only tests run before it" \
+            if self.aborted else ""
+        coverage: dict[str, Any] = {
+            "code": self.code_coverage,
+            "component": {"covered": len(self.ops), "total": len(self.operations),
+                          "basis": "operations of the SEC450 interface (" + ", ".join(self.operations)
+                                   + ") exercised by an executed test" + note},
+            "system": {"covered": len(self.acs), "total": ACCEPTANCE_CRITERIA,
+                       "basis": "acceptance criteria AC-01 to AC-30 (README.md) evaluated by a test that "
+                                "passed or failed: " + (", ".join(sorted(self.acs)) or "none") + note},
         }
+        if self.is_self:
+            # Same-team runs only (Phase 5 on); omitted from cross-team reports.
+            coverage["model"] = {
+                "covered": len(self.reqs), "total": len(DESIGN_REQUIREMENTS),
+                "basis": (f"design requirements REQ-01 to REQ-12 (README.md, design version {DESIGN_VERSION}) "
+                          "evaluated by a test that passed or failed: " + (", ".join(sorted(self.reqs)) or "none")
+                          + f"; requirement-to-test mapping: {MODEL_MAPPING_URL}" + note)}
+        return {"session_id": self.session_id, "target_url": target_url, "results": self.results,
+                "coverage": coverage}
+
+
+def detect_events_path(http: httpx.Client) -> str:
+    """The pod's incident API publishes /api/v1/incidents and no /v1/events in its OpenAPI
+    document; point the list checks there. Anything else keeps our /v1/events."""
+    try:
+        r = http.get("/openapi.json")
+        paths = r.json().get("paths", {}) if r.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return EVENTS_PATH
+    return INCIDENTS_PATH if INCIDENTS_PATH in paths and EVENTS_PATH not in paths else EVENTS_PATH
+
+
+def _new_suite(app: FastAPI, sid: str, session: TesterSession) -> Suite:
+    return Suite(sid, session.is_self, app.state.tester_tls_probe if session.is_self else None,
+                 app.state.tester_now(), clock=app.state.tester_monotonic, budget=app.state.tester_budget)
+
+
+def _run_suite(app: FastAPI, cfg: Config, sid: str, session: TesterSession) -> Suite:
+    """Run the suite. Returns it finished, or aborted with its recorded outcomes kept."""
+    suite = _new_suite(app, sid, session)
+    key_id = None
+    try:
+        if session.is_self:
+            # A fresh read-only key per run (so repeated runs never share a rate-limit bucket),
+            # revoked when the run ends; only its hash is ever stored (DD-11).
+            conn = connect(cfg.database)
+            try:
+                key_id, suite.key = create_key(conn)
+            finally:
+                conn.close()
+        with app.state.tester_client_factory(session.target_url, session.is_self) as http:
+            suite.http = http
+            if not session.is_self:
+                suite.events_path = detect_events_path(http)
+            suite.run()
+    except Exception as exc:
+        log.exception("tester run %s aborted", sid)
+        suite.abort(f"{type(exc).__name__}: {exc}")
+    finally:
+        if key_id:
+            try:
+                conn = connect(cfg.database)
+                try:
+                    revoke_key(conn, key_id)
+                finally:
+                    conn.close()
+            except Exception:   # the results are complete; a failed revoke is logged, not an abort
+                log.exception("could not revoke tester key %s", key_id)
+    return suite
+
+
+def _load_openapi(name: str) -> dict[str, Any]:
+    with (OPENAPI_DIR / f"{name}.yaml").open(encoding="utf-8") as f:
+        return yaml.safe_load(f)
 
 
 def install(app: FastAPI, cfg: Config) -> None:
@@ -431,15 +627,28 @@ def install(app: FastAPI, cfg: Config) -> None:
     app.state.tester_target_guard = public_target_guard
     app.state.tester_tls_probe = default_tls_probe(cfg)
     app.state.tester_now = lambda: datetime.now(UTC)
+    app.state.tester_monotonic = time.monotonic
+    app.state.tester_budget = SUITE_BUDGET
+    openapi = {"system": _load_openapi("system"), "tester": _load_openapi("tester")}
 
-    endpoints = {"system": ["POST /test/setup", "GET /test/report"],
-                 "tester": ["POST /tester/test/setup", "POST /tester/test/run", "GET /tester/test/report"],
-                 "spec": "https://github.com/dredinbo15/sec450/blob/main/docs/testing-interface.md"}
+    endpoints = {"interface_version": INTERFACE_VERSION,
+                 "system": ["POST /test/setup", "GET /test/report", "GET /test/openapi.json"],
+                 "tester": ["POST /tester/test/setup", "POST /tester/test/run", "GET /tester/test/report",
+                            "GET /tester/test/openapi.json"],
+                 "spec": SPEC_URL}
 
     @app.get("/test")
     @app.get("/tester/test")
     def index() -> dict:
         return endpoints
+
+    @app.get("/test/openapi.json")
+    def system_openapi() -> dict:
+        return openapi["system"]
+
+    @app.get("/tester/test/openapi.json")
+    def tester_openapi() -> dict:
+        return openapi["tester"]
 
     # -- system --------------------------------------------------------------------------------
     @app.post("/test/setup")
@@ -468,8 +677,8 @@ def install(app: FastAPI, cfg: Config) -> None:
             return problem(404, "unknown session_id", "system")
         return JSONResponse({"session_id": session_id, "coverage": {"code": {
             "covered": None, "total": None,
-            "basis": "line coverage is not instrumented in the deployed service; "
-                     "CI runs the pytest suite (tests/) on every push"}}})
+            "basis": "source lines of the sec450 package; line coverage is not instrumented in the "
+                     "deployed service (CI runs the pytest suite, tests/, on every push)"}}})
 
     # -- tester --------------------------------------------------------------------------------
     @app.post("/tester/test/setup")
@@ -482,34 +691,28 @@ def install(app: FastAPI, cfg: Config) -> None:
         parts = urlsplit(target)
         is_self = (parts.netloc.lower() == request.headers.get("host", "").lower()
                    and parts.path in ("", "/", "/system"))
-        if not is_self:
-            refused = await run_in_threadpool(app.state.tester_target_guard, target)
-            if refused:
-                return problem(400, refused, "tester")
-        sid = str(uuid.uuid4())
         try:
-            with app.state.tester_client_factory(target, is_self) as http:
-                r = await run_in_threadpool(http.post, "/test/setup", json={"session_id": sid, "setup": {}})
-        except httpx.TimeoutException:
-            return problem(504, "target /test/setup timed out", "communication")
-        except httpx.TransportError as exc:
-            return problem(502, f"cannot reach target: {exc}", "communication")
-        try:
-            confirmed = r.status_code == 201 and r.json().get("session_id") == sid
-        except ValueError:
-            confirmed = False
-        if not confirmed:
+            if not is_self:
+                refused = await run_in_threadpool(app.state.tester_target_guard, target)
+                if refused:
+                    return problem(400, refused, "tester")
+            sid = str(uuid.uuid4())
             try:
-                rb = r.json()
-                message = rb.get("message") or rb.get("error") or r.text[:200]
-                source = rb.get("source") if rb.get("source") in SOURCES else "system"
-            except ValueError:
-                message, source = r.text[:200] or "no body", "system"
-            status = r.status_code if r.status_code >= 400 else 502
-            return problem(status, f"target setup did not confirm the session: {message}", source)
+                with app.state.tester_client_factory(target, is_self) as http:
+                    r = await run_in_threadpool(http.post, "/test/setup", json={"session_id": sid, "setup": {}})
+            except httpx.TimeoutException:
+                return problem(500, "the target's /test/setup timed out; no response was available", "communication")
+            except httpx.TransportError as exc:
+                return problem(500, f"cannot reach the target's /test/setup: {exc}", "communication")
+            failure = _setup_failure(r, sid)
+            if failure is not None:
+                return failure
+        except Exception as exc:
+            log.exception("tester setup failed")
+            return problem(500, f"tester setup failed: {type(exc).__name__}", "tester")
         with reg.lock:
             reg.tester[sid] = TesterSession(target, is_self)
-            reg.trim(reg.tester)
+            reg.trim_tester()
         return JSONResponse({"session_id": sid}, status_code=201)
 
     @app.post("/tester/test/run")
@@ -526,16 +729,17 @@ def install(app: FastAPI, cfg: Config) -> None:
                 return problem(409, f"session already {session.state}; each session runs once", "tester")
             session.state = "running"
         try:
-            report = await run_in_threadpool(_run_suite, app, cfg, sid, session)
-        except Exception:
+            suite = await run_in_threadpool(_run_suite, app, cfg, sid, session)
+        except Exception as exc:   # _run_suite handles its own failures; this is the last resort
             log.exception("tester run %s aborted", sid)
-            session.report = {"session_id": sid, "target_url": session.target_url, "results": [
-                {"test_id": "suite", "outcome": "error", "source": "tester", "message": "tester aborted"}],
-                "coverage": {m: {"covered": None, "total": None, "basis": "run aborted"}
-                             for m in ("code", "component", "system")}}
-            session.state = "done"
-            return problem(500, "tester aborted; the stored report is available", "tester")
-        session.report, session.state = report, "done"
+            suite = _new_suite(app, sid, session)
+            suite.abort(f"{type(exc).__name__}: {exc}")
+        report = suite.report(session.target_url)
+        with reg.lock:
+            session.report, session.state = report, "done"     # stored before responding
+        if suite.aborted:
+            return problem(500, f"tester aborted ({suite.aborted}); GET /tester/test/report has the "
+                                "results recorded before it", "tester")
         return JSONResponse(report)
 
     @app.get("/tester/test/report")
@@ -547,42 +751,27 @@ def install(app: FastAPI, cfg: Config) -> None:
         if session is None:
             return problem(404, "unknown session_id", "tester")
         if session.state != "done" or session.report is None:
-            return problem(409, "the suite has not finished for this session", "tester")
+            return problem(409, "the suite has not finished for this session; try again later", "tester")
         return JSONResponse(session.report)
 
 
-def detect_events_path(http: httpx.Client) -> str:
-    """The pod's incident API publishes /api/v1/incidents and no /v1/events in its OpenAPI
-    document; point the list checks there. Anything else keeps our /v1/events."""
+def _setup_failure(r: httpx.Response, sid: str) -> JSONResponse | None:
+    """None when the target's setup confirmed sid; otherwise the error to return. A target error is
+    forwarded with the same status, message and source; anything else that doesn't confirm the
+    session is a system failure."""
     try:
-        r = http.get("/openapi.json")
-        paths = r.json().get("paths", {}) if r.status_code == 200 else {}
-    except (httpx.HTTPError, ValueError, AttributeError):
-        return EVENTS_PATH
-    return INCIDENTS_PATH if INCIDENTS_PATH in paths and EVENTS_PATH not in paths else EVENTS_PATH
-
-
-def _run_suite(app: FastAPI, cfg: Config, sid: str, session: TesterSession) -> dict[str, Any]:
-    key_id = key = None
-    if session.is_self:
-        # A fresh read-only key per run (so repeated runs never share a rate-limit bucket),
-        # revoked when the run ends; only its hash is ever stored (DD-11).
-        conn = connect(cfg.database)
-        try:
-            key_id, key = create_key(conn)
-        finally:
-            conn.close()
-    try:
-        with app.state.tester_client_factory(session.target_url, session.is_self) as http:
-            events_path = EVENTS_PATH if session.is_self else detect_events_path(http)
-            suite = Suite(http, sid, key, app.state.tester_tls_probe if session.is_self else None,
-                          app.state.tester_now(), events_path)
-            suite.run()
-            return suite.report(session.target_url)
-    finally:
-        if key_id:
-            conn = connect(cfg.database)
-            try:
-                revoke_key(conn, key_id)
-            finally:
-                conn.close()
+        rb = r.json()
+    except ValueError:
+        rb = None
+    if r.status_code == 201 and isinstance(rb, dict) and rb.get("session_id") == sid:
+        return None
+    if r.status_code >= 400:
+        message, source = None, "system"
+        if isinstance(rb, dict):
+            message = next((rb[k] for k in ("message", "error", "detail") if isinstance(rb.get(k), str) and rb[k]),
+                           None)
+            source = rb["source"] if rb.get("source") in SOURCES else "system"
+        message = message or r.text[:200].strip() or f"the target's /test/setup returned HTTP {r.status_code}"
+        return problem(r.status_code, message, source)
+    return problem(500, f"the target's /test/setup returned HTTP {r.status_code} without confirming "
+                        f"session_id {sid}", "system")
