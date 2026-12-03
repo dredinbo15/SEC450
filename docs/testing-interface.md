@@ -15,7 +15,7 @@ Every system endpoint is also served under `/system`, so `https://seclog.redinbo
 
 | Field | Value |
 |---|---|
-| System base URL | `https://seclog.redinbo.win/system` |
+| System base URL | `https://seclog.redinbo.win` |
 | Tester base URL | `https://seclog.redinbo.win/tester` |
 | Intra-pod specification URL | _(fill in: link to Pod C's shared specification)_ |
 | Access / run notes | No credentials for `/test`. Max times: tester setup 30 s, tester run 120 s (including target setup, project calls and coverage retrieval), system setup 5 s. One session at a time. |
@@ -154,7 +154,7 @@ python -m sec450.crosscheck --tester https://seclog.redinbo.win/tester \
        --target <their system base URL> --cross-team --out crosscheck-102-to-<team>.json
 # Theirs -> ours
 python -m sec450.crosscheck --tester <their tester base URL> \
-       --target https://seclog.redinbo.win/system --cross-team --out crosscheck-<team>-to-102.json
+       --target https://seclog.redinbo.win --cross-team --out crosscheck-<team>-to-102.json
 ```
 
 Tests don't need to pass for this check; the interface has to work and the reports have to be well formed (`format problems: none`).
