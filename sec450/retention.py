@@ -1,12 +1,12 @@
-"""Retention: delete expired batches and reports, record each deletion, move the chain anchor
-(REQ-08, DD-08, AC-22)."""
+"""Retention: delete expired batches, reports, closed gaps, orphaned clusters and audit entries,
+record each deletion, and move the chain anchors (REQ-08, DD-08, AC-22)."""
 from __future__ import annotations
 
 import logging
 from datetime import timedelta
 
 from .config import Config
-from .db import Connection, Row, one, transaction
+from .db import AUDIT_LOCK, Connection, Row, one, transaction
 from .timeutil import Clock, iso
 
 log = logging.getLogger(__name__)
@@ -55,3 +55,47 @@ def run_retention(conn: Connection, cfg: Config, clock: Clock) -> None:
             _record(c, now, "report", reports)
             c.execute("DELETE FROM report WHERE generated_at < %s", (report_cutoff,))
             log.info("retention deleted %d reports", reports["n"])
+
+        # Closed gaps describe collection the deleted batches covered; open gaps stay.
+        gaps = one(c.execute('SELECT COUNT(*) n, MIN(start) oldest, MAX("end") newest FROM gap '
+                             'WHERE "end" IS NOT NULL AND "end" < %s', (event_cutoff,)))
+        if gaps["n"]:
+            _record(c, now, "gap", gaps)
+            c.execute('DELETE FROM gap WHERE "end" IS NOT NULL AND "end" < %s', (event_cutoff,))
+
+        # A cluster is gone once its events and its report are: nothing left to show for it.
+        orphan = ("SELECT cluster_id FROM cluster cl WHERE cl.window_end < %(cut)s "
+                  "AND NOT EXISTS (SELECT 1 FROM cluster_event ce WHERE ce.cluster_id = cl.cluster_id) "
+                  "AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cluster_id = cl.cluster_id)")
+        clusters = one(c.execute(f"SELECT COUNT(*) n, MIN(window_start) oldest, MAX(window_end) newest "
+                                 f"FROM cluster WHERE cluster_id IN ({orphan})", {"cut": event_cutoff}))
+        if clusters["n"]:
+            _record(c, now, "cluster", clusters)
+            c.execute(f"UPDATE cluster SET prev_cluster_id = NULL WHERE prev_cluster_id IN ({orphan})",
+                      {"cut": event_cutoff})
+            c.execute(f"DELETE FROM cluster WHERE cluster_id IN ({orphan})", {"cut": event_cutoff})
+            log.info("retention deleted %d clusters", clusters["n"])
+
+    _prune_audit(conn, now, iso(now_dt - timedelta(days=cfg.retention.audit_days)))
+
+
+def _prune_audit(conn: Connection, now: str, cutoff: str) -> None:
+    """Delete audit entries older than the cutoff, always keeping the newest, and anchor the
+    chain at the first retained entry (DD-08). The audit lock keeps API writes out meanwhile."""
+    with transaction(conn, lock=AUDIT_LOCK) as c:
+        last = c.execute(
+            "SELECT entry_id, hash FROM audit_entry WHERE ts < %s "
+            "AND entry_id < (SELECT MAX(entry_id) FROM audit_entry) ORDER BY entry_id DESC LIMIT 1",
+            (cutoff,)).fetchone()
+        if last is None:
+            return
+        _record(c, now, "audit_entry", one(c.execute(
+            "SELECT COUNT(*) n, MIN(ts) oldest, MAX(ts) newest FROM audit_entry WHERE entry_id <= %s",
+            (last["entry_id"],))))
+        c.execute("DELETE FROM audit_entry WHERE entry_id <= %s", (last["entry_id"],))
+        first = one(c.execute("SELECT MIN(entry_id) FROM audit_entry"))[0]
+        c.execute(
+            "INSERT INTO chain_anchor (chain, first_retained_id, anchor_hash) VALUES ('audit', %s, %s) "
+            "ON CONFLICT (chain) DO UPDATE SET first_retained_id = excluded.first_retained_id, "
+            "anchor_hash = excluded.anchor_hash", (first, last["hash"]))
+        log.info("retention deleted audit entries up to %s", last["entry_id"])

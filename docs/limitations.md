@@ -1,6 +1,6 @@
 # Known limitations
 
-Known limitations of the SEC450 system as of 2026-11-19, after the move to PostgreSQL. Each item names the design decision (DD) it comes from, if any, and says whether it's a deliberate trade-off or a gap still open.
+Known limitations of the SEC450 system as of 2026-12-04, after the move to PostgreSQL and the backup, retention and rate-limit changes. Each item names the design decision (DD) it comes from, if any, and says whether it's a deliberate trade-off or a gap still open.
 
 ## Detection
 
@@ -20,19 +20,19 @@ Known limitations of the SEC450 system as of 2026-11-19, after the move to Postg
 
 ## Storage and integrity
 
-11. **One PostgreSQL instance, no backups (DD-06).**
-    - There's no replica and no scheduled `pg_dump`. Losing the `pgdata` volume loses everything.
+11. **One PostgreSQL instance, backed up on the same host (DD-06).**
+    - There's no replica. The `backup` service writes a `pg_dump` every 24 hours (configurable) and keeps the newest 7, but on the `pgbackups` volume on the same machine: losing the host loses the backups too unless someone copies them off (README, "Backups"). Up to a day of data can be lost between dumps.
     - The old SQLite file on the `db` volume is a snapshot from the 2026-11-19 cutover, not an ongoing backup.
     - Postgres doesn't add write concurrency: an advisory lock keeps the collector and analysis writers one at a time, as SQLite did. Reads are concurrent.
 12. **The hash chain can be rebuilt (DD-07, accepted).** Someone with full write access to the database could recompute the chain. Nothing is signed or anchored outside the database.
-13. **Some tables grow forever.** Retention deletes old batches (with their raw lines and events) and old reports. Audit entries, gaps and cluster rows are never deleted.
+13. **Audit entries are kept a year.** Retention deletes old batches (with their raw lines and events) after 30 days, reports after 90, closed gaps with the events, and clusters once they have neither events nor a report. Audit entries go after `retention.audit_days` (365), with the audit chain's anchor moved past them (DD-08), so the audit table holds up to a year of requests. API keys and deletion records are never deleted.
 14. **GeoIP data.** Offline GeoLite2 databases go slightly stale and must be supplied by hand. Without them, ASN and country are null (DD-13).
 
 ## API and access
 
 15. **Keys are all-or-nothing (DD-11).** Keys are static bearer tokens, not OAuth or mTLS, and every key can read everything, including masked raw lines through `/v1/logs`. Keys are held outside Team 102 by the pod (`k_d8b1ba15039d`) and the other team (`k_fe76c0090479`).
 16. **The rate limiter is in memory.** It resets when the API restarts and wouldn't hold across more than one API process.
-17. **Unauthenticated requests aren't rate-limited.** Bad-key requests get 401, but each still adds an audit entry. Only Cloudflare stands in front of a flood.
+17. **Unauthenticated requests share one rate-limit bucket.** Requests without a valid key are limited to 60 a minute per connecting peer (then 429). Behind the Cloudflare tunnel every outside client has the same peer, so one flood of bad-key requests also turns a grader's missing-key check from 401 into 429 for up to a minute. Every request, 429s included, still adds an audit entry (REQ-09), so the limit caps the rate, not the audit volume; a Cloudflare rate-limiting rule would stop a flood before it reaches the API.
 18. **Public course endpoints.** `/test`, `/system/test` and `/tester` need no credentials, as the course requires. Test sessions and tester reports are held in memory and are lost when the API restarts (the course allows this). Past 2,000 sessions, the oldest ones that never ran are dropped first.
 19. **The dashboard has no login (DD-16).** It relies on Cloudflare Access in front of its tunnel.
 20. **The direct port uses a self-signed certificate.** Only the Cloudflare hostname has a publicly trusted one.

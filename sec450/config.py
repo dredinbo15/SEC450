@@ -130,6 +130,10 @@ class TriageConfig(BaseModel):
 class RetentionConfig(BaseModel):
     event_days: int = Field(30, ge=1)
     report_days: int = Field(90, ge=1)
+    # Audit entries are kept longer than the events they describe; the chain anchor moves past
+    # deleted entries (DD-08). Closed gaps go with the events (event_days), and clusters once
+    # they have neither events nor a report left.
+    audit_days: int = Field(365, ge=1)
     run_every_seconds: int = 3600
 
 
@@ -140,6 +144,9 @@ class ApiConfig(BaseModel):
     tls_cert: Path = Path("certs/server.crt")
     tls_key: Path = Path("certs/server.key")
     rate_limit_per_minute: int = 60
+    # Requests without a valid key share one bucket per connecting peer; behind the
+    # Cloudflare tunnel that is one bucket for all of them. Over it they get 429, not 401.
+    anonymous_rate_limit_per_minute: int = Field(60, ge=1)
     max_span_days: int = 31
     default_span_hours: int = 24
     default_limit: int = 100
@@ -189,8 +196,15 @@ class DatabaseConfig(BaseModel):
     connect_timeout_seconds: int = Field(10, ge=1)
 
 
+class BackupConfig(BaseModel):
+    """Scheduled pg_dump of the database by the backup service (docker/backup/backup.sh)."""
+    interval_hours: float = Field(24, gt=0)
+    keep: int = Field(7, ge=1)         # newest dumps kept; older ones are deleted
+
+
 class Config(BaseModel):
     database: DatabaseConfig = DatabaseConfig()
+    backup: BackupConfig = BackupConfig()
     sources: list[SourceConfig]
     collector: CollectorConfig = CollectorConfig()
     detection: DetectionConfig

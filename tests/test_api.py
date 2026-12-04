@@ -66,6 +66,23 @@ def test_rate_limit(api, clock):  # AC-25
     assert client.get("/v1/events").status_code == 200
 
 
+def test_requests_without_a_valid_key_are_rate_limited(api, conn, clock):
+    """60 per minute per peer get 401; the 61st gets 429. A valid key has its own bucket,
+    and every request, 429s included, is audited."""
+    client, _ = api
+    bad = {"Authorization": "Bearer sec450_not_a_real_key"}
+    for i in range(60):
+        assert client.get("/v1/events", headers=bad if i % 2 else {"Authorization": ""}).status_code == 401
+    r = client.get("/v1/events", headers=bad)
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) >= 1 and "events" not in r.json()
+    assert client.get("/v1/events").status_code == 200          # the valid key is unaffected
+    clock.advance(61)
+    assert client.get("/v1/events", headers=bad).status_code == 401
+    statuses = [row[0] for row in conn.execute("SELECT status_code FROM audit_entry ORDER BY entry_id")]
+    assert statuses == [401] * 60 + [429, 200, 401]
+    assert verify_audit(conn)["status"] == "intact"
+
+
 def test_audit_chain_and_fail_closed(api, conn):  # AC-26
     client, _ = api
     client.get("/v1/events")

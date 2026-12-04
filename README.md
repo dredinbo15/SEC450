@@ -84,6 +84,25 @@ With `incidents.enabled: true`, every new report whose severity is in `incidents
 
 The `api` container also serves the course's `/test` endpoints: the system at `https://seclog.redinbo.win/system` (the registered base URL; the bare host serves it too) and the tester at `https://seclog.redinbo.win/tester`. Neither needs credentials. They implement version 0.4.2 of the interface. See [docs/testing-interface.md](docs/testing-interface.md) for the endpoints, the suite, coverage (including model coverage), and how to check it like the graders do. `python -m sec450.crosscheck` runs one tester against one system and checks the report format (the Phase 3 cross-team check).
 
+### Backups
+
+The `backup` service runs `pg_dump` every `backup.interval_hours` (default 24) and keeps the newest `backup.keep` (default 7) dumps on the `pgbackups` volume, as `sec450-<UTC time>.dump` in PostgreSQL's custom format. It uses the same PostgreSQL version as the server and reads its settings from `config.yaml`; it reports unhealthy if the newest dump is older than two intervals. The volume is on the same host, so copy dumps off it:
+
+```sh
+docker compose logs backup                                  # "backup written: ..." per dump
+docker compose exec backup ls -lh /backups
+docker compose cp backup:/backups/<file>.dump .             # copy one off the host
+```
+
+To restore, stop the writers and replace the database with a dump. This deletes the current data:
+
+```sh
+docker compose stop api collector
+docker compose exec backup sh -c 'PGPASSWORD=$POSTGRES_PASSWORD pg_restore -h postgres -U sec450 -d sec450 --clean --if-exists /backups/<file>.dump'
+docker compose start collector api
+docker compose exec collector python -m sec450.verify       # both chains should be intact
+```
+
 ### Moving from SQLite
 
 Before 2026-11-18 the system kept everything in one SQLite file on the `db` volume (DD-06). `sec450.migrate_sqlite` copies that file into PostgreSQL once, keeping every id and every stored text, so both hash chains still verify and existing API keys keep working. The volume is left as it was, as a backup. With the new code checked out and `POSTGRES_PASSWORD` set in `.env`:

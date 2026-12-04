@@ -6,10 +6,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from sec450.api.audit import write_audit
 from sec450.collector import Collector
 from sec450.config import Config
 from sec450.geoip import GeoIP
-from sec450.hashchain import verify_batches
+from sec450.hashchain import verify_audit, verify_batches
 from sec450.retention import run_retention
 from sec450.timeutil import iso
 
@@ -123,3 +124,50 @@ def test_retention_boundaries(cfg, conn, clock):  # AC-22
     types = sorted(r[0] for r in conn.execute("SELECT object_type FROM deletion_record"))
     assert types == ["batch", "event", "raw_line", "report"]
     assert verify_batches(conn)["status"] == "intact"
+
+
+
+def _audit(conn, age: timedelta) -> None:
+    write_audit(conn, iso(T0 - age), None, "GET", "/v1/events", {}, 401, 0)
+
+
+def test_audit_retention_moves_the_audit_anchor(cfg, conn, clock):
+    """Entries older than audit_days go, the chain still verifies, and new entries chain on."""
+    for age in (timedelta(days=365, hours=2), timedelta(days=365, hours=1), timedelta(days=364, hours=23)):
+        _audit(conn, age)
+    run_retention(conn, cfg, clock)
+    assert [r[0] for r in conn.execute("SELECT entry_id FROM audit_entry")] == [3]
+    assert conn.execute("SELECT count FROM deletion_record WHERE object_type = 'audit_entry'").fetchone()[0] == 2
+    assert verify_audit(conn) == {"status": "intact", "entries": 1}
+    _audit(conn, timedelta(0))
+    assert verify_audit(conn) == {"status": "intact", "entries": 2}
+
+
+def test_audit_retention_keeps_the_newest_entry(cfg, conn, clock):
+    """Even when every entry is old, the newest stays, so the chain keeps a first entry."""
+    _audit(conn, timedelta(days=400))
+    _audit(conn, timedelta(days=399))
+    run_retention(conn, cfg, clock)
+    assert [r[0] for r in conn.execute("SELECT entry_id FROM audit_entry")] == [2]
+    _audit(conn, timedelta(0))
+    assert verify_audit(conn)["status"] == "intact"
+
+
+def test_retention_removes_closed_gaps_and_orphaned_clusters(cfg, conn, clock):
+    old, recent = iso(T0 - timedelta(days=30, hours=1)), iso(T0 - timedelta(days=29, hours=23))
+    conn.execute('INSERT INTO gap (source, start, "end", reason) VALUES '
+                 "('app', %s, %s, 'old'), ('app', %s, %s, 'recent'), ('app', %s, NULL, 'still open')",
+                 (old, old, recent, recent, iso(T0 - timedelta(days=40))))
+    ids = [conn.execute("INSERT INTO cluster (rule_id, severity, group_key, window_start, window_end, state, "
+                        "created_at, prev_cluster_id) VALUES ('R1', 'high', 'ip', %s, %s, 'DONE', %s, %s) "
+                        "RETURNING cluster_id", (end, end, end, prev)).fetchone()[0]
+           for end, prev in ((old, None), (old, None), (recent, None))]
+    conn.execute("UPDATE cluster SET prev_cluster_id = %s WHERE cluster_id = %s", (ids[0], ids[2]))
+    conn.execute("INSERT INTO report (cluster_id, generated_at, body_json) VALUES (%s, %s, '{}')", (ids[1], recent))
+    run_retention(conn, cfg, clock)
+    assert sorted(r[0] for r in conn.execute("SELECT reason FROM gap")) == ["recent", "still open"]
+    # The old cluster without events or report goes; the one with a report and the recent one stay.
+    assert [r[0] for r in conn.execute("SELECT cluster_id FROM cluster ORDER BY cluster_id")] == ids[1:]
+    assert conn.execute("SELECT prev_cluster_id FROM cluster WHERE cluster_id = %s", (ids[2],)).fetchone()[0] is None
+    counts = dict(conn.execute("SELECT object_type, count FROM deletion_record").fetchall())
+    assert counts == {"gap": 1, "cluster": 1}

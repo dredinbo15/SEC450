@@ -40,6 +40,28 @@ services:
       timeout: 3s
       retries: 10
 
+  # Scheduled pg_dump of the database (README "Backups"). Interval and how many dumps to
+  # keep come from the backup section of config.yaml; the dumps go to the pgbackups volume.
+  backup:
+    image: postgres:17.12-alpine          # same version as the server, so pg_dump matches it
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
+      SEC450_CONFIG: /app/config.yaml
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./docker/backup/backup.sh:/backup.sh:ro
+      - pgbackups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/backup.sh", "--healthy"]
+      interval: 5m
+      timeout: 10s
+      start_period: 2m
+
   lab-ssh:
     build: docker/lab-ssh
     hostname: ssh01                       # matches sources[ssh_auth].host in config.yaml
@@ -217,5 +239,6 @@ volumes:
   nginx-logs:
   app-logs:
   pgdata:
+  pgbackups:     # pg_dump files from the backup service; on the same host, so copy them off it (README)
   db:            # the SQLite file from before PostgreSQL; only sec450.migrate_sqlite reads it (README.md)
   certs:

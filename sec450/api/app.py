@@ -53,6 +53,8 @@ class SystemAlias:
 def create_app(cfg: Config, clock: Clock | None = None) -> FastAPI:
     clock = clock or Clock()
     limiter = RateLimiter(cfg.api.rate_limit_per_minute, clock)
+    # Requests without a valid key, per connecting peer (behind the tunnel: one shared bucket).
+    anonymous_limiter = RateLimiter(cfg.api.anonymous_rate_limit_per_minute, clock)
     pool = Pool(cfg.database)
     with pool.connection() as conn:
         init_db(conn)
@@ -93,12 +95,18 @@ def create_app(cfg: Config, clock: Clock | None = None) -> FastAPI:
         return response
 
     async def _secured(request: Request, call_next):
-        """Checks run in order: API key -> rate limit -> handler (validation, query) -> audit."""
+        """Checks run in order: API key -> rate limit (per key, or per peer without a valid key)
+        -> handler (validation, query) -> audit. Every outcome, 401 and 429 included, is audited."""
         key_id = await run_in_threadpool(_authenticate, request)
         request.state.key_id = key_id   # the key's id only; the key itself is never stored or logged
         if key_id is None:
-            response = JSONResponse({"error": "missing, invalid or revoked API key"}, status_code=401,
-                                    headers={"WWW-Authenticate": "Bearer"})
+            peer = request.client.host if request.client else "unknown"
+            if (retry_after := anonymous_limiter.check(f"anonymous:{peer}")) is not None:
+                response = JSONResponse({"error": "rate limit exceeded"}, status_code=429,
+                                        headers={"Retry-After": str(retry_after)})
+            else:
+                response = JSONResponse({"error": "missing, invalid or revoked API key"}, status_code=401,
+                                        headers={"WWW-Authenticate": "Bearer"})
         elif (retry_after := limiter.check(key_id)) is not None:
             response = JSONResponse({"error": "rate limit exceeded"}, status_code=429,
                                     headers={"Retry-After": str(retry_after)})
