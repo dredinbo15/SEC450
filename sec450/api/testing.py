@@ -2,7 +2,7 @@
 
 Implements the course's cross-team testing interface, version 0.4.2.
 
-System (base URL https://seclog.redinbo.win, or the same with /system appended):
+System (registered base URL https://seclog.redinbo.win/system; the bare host serves it too):
     POST /test/setup   {session_id, setup}  -> 201 {session_id}
     GET  /test/report?session_id=...        -> 200 {session_id, coverage: {code}}
 Tester (base URL https://seclog.redinbo.win/tester):

@@ -4,10 +4,10 @@ This is our implementation of the course's cross-team testing interface, **versi
 
 | Service | Base URL | Endpoints |
 |---|---|---|
-| System | `https://seclog.redinbo.win` (or `https://seclog.redinbo.win/system`) | `POST /test/setup`, `GET /test/report`, plus the SEC450 query API (`/health`, `/v1/...`) |
+| System | `https://seclog.redinbo.win/system` (the bare `https://seclog.redinbo.win` also works) | `POST /test/setup`, `GET /test/report`, plus the SEC450 query API (`/health`, `/v1/...`) |
 | Tester | `https://seclog.redinbo.win/tester` | `POST /test/setup`, `POST /test/run`, `GET /test/report` |
 
-Every system endpoint is also served under `/system`, so `https://seclog.redinbo.win/system` works as the system's base URL beside `/tester`. Through that alias, `/v1` requests are authenticated, rate-limited and audited exactly as usual, and the tester treats both forms of the URL as this deployment. `GET /test` on any base URL lists the endpoints and the interface version.
+The registered system base URL is `https://seclog.redinbo.win/system`, beside the tester at `/tester`. Every system endpoint is served both there and at the bare `https://seclog.redinbo.win`. Through that alias, `/v1` requests are authenticated, rate-limited and audited exactly as usual, and the tester treats both forms of the URL as this deployment. `GET /test` on any base URL lists the endpoints and the interface version.
 
 **OpenAPI descriptions:** `GET /test/openapi.json` (system: the `/test` endpoints and the query API) and `GET /tester/test/openapi.json` (tester). The sources are [`sec450/api/openapi/system.yaml`](../sec450/api/openapi/system.yaml) and [`tester.yaml`](../sec450/api/openapi/tester.yaml).
 
@@ -15,7 +15,7 @@ Every system endpoint is also served under `/system`, so `https://seclog.redinbo
 
 | Field | Value |
 |---|---|
-| System base URL | `https://seclog.redinbo.win` |
+| System base URL | `https://seclog.redinbo.win/system` |
 | Tester base URL | `https://seclog.redinbo.win/tester` |
 | Intra-pod specification URL | https://github.com/dredinbo15/SEC450/blob/main/docs/testing-interface.md |
 | Access / run notes | No credentials for `/test`. Max times: tester setup 30 s, tester run 120 s (including target setup, project calls and coverage retrieval), system setup 5 s. One session at a time. |
@@ -127,19 +127,19 @@ When a requirement or this mapping changes, update the table, the `reqs` of the 
 
 ```sh
 curl -s -X POST https://seclog.redinbo.win/tester/test/setup \
-     -H 'Content-Type: application/json' -d '{"target_url": "https://seclog.redinbo.win"}'
+     -H 'Content-Type: application/json' -d '{"target_url": "https://seclog.redinbo.win/system"}'
 # -> {"session_id": "<id>"}
 curl -s -X POST https://seclog.redinbo.win/tester/test/run \
      -H 'Content-Type: application/json' -d '{"session_id": "<id>"}'
 curl -s "https://seclog.redinbo.win/tester/test/report?session_id=<id>"
-curl -s "https://seclog.redinbo.win/test/report?session_id=<id>"
+curl -s "https://seclog.redinbo.win/system/test/report?session_id=<id>"
 ```
 
 Or run the same sequence and its format checks in one step:
 
 ```sh
 python -m sec450.crosscheck --tester https://seclog.redinbo.win/tester \
-       --target https://seclog.redinbo.win --same-team --out self-check.json
+       --target https://seclog.redinbo.win/system --same-team --out self-check.json
 ```
 
 `tests/test_testing_interface.py` replays this sequence in CI. The format rules live in `sec450/api/report_format.py`, shared by the tests and `sec450.crosscheck`.
@@ -154,7 +154,7 @@ python -m sec450.crosscheck --tester https://seclog.redinbo.win/tester \
        --target <their system base URL> --cross-team --out crosscheck-102-to-<team>.json
 # Theirs -> ours
 python -m sec450.crosscheck --tester <their tester base URL> \
-       --target https://seclog.redinbo.win --cross-team --out crosscheck-<team>-to-102.json
+       --target https://seclog.redinbo.win/system --cross-team --out crosscheck-<team>-to-102.json
 ```
 
 Tests don't need to pass for this check; the interface has to work and the reports have to be well formed (`format problems: none`).

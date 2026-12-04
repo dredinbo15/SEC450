@@ -82,7 +82,7 @@ With `incidents.enabled: true`, every new report whose severity is in `incidents
 
 ### Course testing interface
 
-The `api` container also serves the course's `/test` endpoints: the system at `https://seclog.redinbo.win` and the tester at `https://seclog.redinbo.win/tester`. Neither needs credentials. They implement version 0.4.2 of the interface. See [docs/testing-interface.md](docs/testing-interface.md) for the endpoints, the suite, coverage (including model coverage), and how to check it like the graders do. `python -m sec450.crosscheck` runs one tester against one system and checks the report format (the Phase 3 cross-team check).
+The `api` container also serves the course's `/test` endpoints: the system at `https://seclog.redinbo.win/system` (the registered base URL; the bare host serves it too) and the tester at `https://seclog.redinbo.win/tester`. Neither needs credentials. They implement version 0.4.2 of the interface. See [docs/testing-interface.md](docs/testing-interface.md) for the endpoints, the suite, coverage (including model coverage), and how to check it like the graders do. `python -m sec450.crosscheck` runs one tester against one system and checks the report format (the Phase 3 cross-team check).
 
 ### Moving from SQLite
 
