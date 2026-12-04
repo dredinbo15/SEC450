@@ -1,0 +1,282 @@
+{
+  "date": "2026-12-04T02:06:12+00:00",
+  "tester": "https://sec450-incident-api.onrender.com/tester",
+  "target": "https://seclog.redinbo.win/system",
+  "problems": [],
+  "setup": {
+    "status": 201,
+    "body": {
+      "session_id": "e6da31c9-d6e4-4268-b72d-63b8db16086b"
+    }
+  },
+  "session_id": "e6da31c9-d6e4-4268-b72d-63b8db16086b",
+  "run": {
+    "status": 200
+  },
+  "report": {
+    "session_id": "e6da31c9-d6e4-4268-b72d-63b8db16086b",
+    "target_url": "https://seclog.redinbo.win/system",
+    "results": [
+      {
+        "test_id": "health.ok",
+        "outcome": "fail",
+        "message": "Expected status or response schema did not conform."
+      },
+      {
+        "test_id": "list.read-only",
+        "outcome": "fail",
+        "message": "Expected status or response schema did not conform."
+      },
+      {
+        "test_id": "list.invalid-state",
+        "outcome": "fail",
+        "message": "Expected status or response schema did not conform."
+      },
+      {
+        "test_id": "get.unknown",
+        "outcome": "fail",
+        "message": "Expected status or response schema did not conform."
+      },
+      {
+        "test_id": "reset.isolated",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "reset.shared-fixture-restoration",
+        "outcome": "skip",
+        "message": "Shared versioned fixtures and restoration expectations have not been supplied."
+      },
+      {
+        "test_id": "create.primary",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "create.routine",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "create.missing-log",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "create.wrong-media",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "regression.create-null-source",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "regression.create-naive-timestamp",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "get.primary-stored",
+        "outcome": "skip",
+        "message": "A required synthetic setup case did not pass."
+      },
+      {
+        "test_id": "list.received-filter",
+        "outcome": "skip",
+        "message": "A required synthetic setup case did not pass."
+      },
+      {
+        "test_id": "review.received-conflict",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "disclosure.received-conflict",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "assessment.unknown",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "review.unknown",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "related.unknown",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "disclosure.unknown",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "regression.review-lookup-before-validation",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "regression.related-lookup-before-validation",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "assessment.primary-advisory",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "get.primary-advisory-state",
+        "outcome": "skip",
+        "message": "A required synthetic setup case did not pass."
+      },
+      {
+        "test_id": "assessment.repeat-conflict",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "assessment.routine-advisory",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "get.routine-advisory-state",
+        "outcome": "skip",
+        "message": "A required synthetic setup case did not pass."
+      },
+      {
+        "test_id": "review.invalid-decision",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "regression.review-null-rationale",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "review.primary-material",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "review.material-downgrade-conflict",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "review.material-repeat-conflict",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "review.routine-not-material",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "disclosure.not-material-conflict",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "review.routine-escalation",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "related.self-conflict",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "related.missing-field",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "related.other-unknown",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "regression.related-extension",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "related.duplicate-conflict",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "get.related-symmetry",
+        "outcome": "skip",
+        "message": "A required synthetic setup case did not pass."
+      },
+      {
+        "test_id": "disclosure.nonfinal-draft",
+        "outcome": "skip",
+        "message": "Writes require an explicitly configured isolated reset target."
+      },
+      {
+        "test_id": "plan.shared-classification-labels",
+        "outcome": "skip",
+        "message": "Pod-approved positive and negative assessment fixtures remain unavailable; synthetic advisory checks do not establish shared classification conformance."
+      },
+      {
+        "test_id": "plan.closed-state",
+        "outcome": "skip",
+        "message": "The common contract has no operation that reaches CLOSED; closed-state transitions were not exercised."
+      },
+      {
+        "test_id": "plan.server-failure-responses",
+        "outcome": "skip",
+        "message": "Unexpected application 500 and health 503 responses are not induced by this black-box suite."
+      },
+      {
+        "test_id": "plan.disclosure-quality",
+        "outcome": "skip",
+        "message": "Disclosure content and legal adequacy require human review; the automated case checks a non-final draft response only."
+      }
+    ],
+    "coverage": {
+      "code": {
+        "covered": null,
+        "total": null,
+        "basis": "source lines of the sec450 package; line coverage is not instrumented in the deployed service (CI runs the pytest suite, tests/, on every push)"
+      },
+      "component": {
+        "covered": null,
+        "total": null,
+        "basis": "Component coverage is unknown: the approved pod component inventory and case mapping are pending."
+      },
+      "system": {
+        "covered": null,
+        "total": null,
+        "basis": "System coverage is unknown: the approved pod system inventory and case mapping are pending."
+      }
+    }
+  },
+  "system_report": {
+    "status": 200,
+    "body": {
+      "session_id": "e6da31c9-d6e4-4268-b72d-63b8db16086b",
+      "coverage": {
+        "code": {
+          "covered": null,
+          "total": null,
+          "basis": "source lines of the sec450 package; line coverage is not instrumented in the deployed service (CI runs the pytest suite, tests/, on every push)"
+        }
+      }
+    }
+  }
+}

@@ -162,7 +162,7 @@ Tests don't need to pass for this check; the interface has to work and the repor
 | Date | Tester → target | Session | Results (pass / fail / error / skip) | Problems to fix |
 |---|---|---|---|---|
 | 2026-12-04 01:30 UTC | Team 102 → Team 105 (`https://sec450-incident-api.onrender.com/system`) | `eab322f8-a850-4403-b1a9-82b354223820` | 2 / 2 / 0 / 24; format problems: none ([record](crosscheck/crosscheck-102-to-105.json)) | Team 105: `GET /api/v1/incidents` answers 200 without a key and with a wrong key (no authentication). Both: 24 checks skip because our suite tests the SEC450 log-query API, not Team 105's incident API; the pod needs one shared specification. A first attempt at 01:19 UTC got Team 105's 503 "Course session capacity reached", which our tester passed on unchanged. |
-| _not run yet_ | Team 105 → Team 102 | | | Needs Team 105's tester base URL. |
+| 2026-12-04 02:06 UTC | Team 105 (`https://sec450-incident-api.onrender.com/tester`) → Team 102 (`https://seclog.redinbo.win/system`) | `e6da31c9-d6e4-4268-b72d-63b8db16086b` | 0 / 4 / 0 / 42; format problems: none ([record](crosscheck/crosscheck-105-to-102.json)) | Both: their suite tests the pod's incident API (`/api/v1/incidents`, `/api/v1/health`), which our system doesn't implement, so its 4 read checks fail (`health.ok`, `list.read-only`, `list.invalid-state`, `get.unknown`). Of the 42 skips, 32 need an isolated reset target for writes, 5 depend on those failed cases and 5 wait on pod fixtures or plans. Their component and system coverage are `null` until the pod approves its inventories. Same shared-specification gap as the other direction. |
 
 ### Team 105 incident-API suite
 
