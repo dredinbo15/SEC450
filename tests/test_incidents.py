@@ -2,7 +2,13 @@
 import httpx
 import pytest
 
-from sec450.incidents import build_incident, forward_pending_cluster_incidents, forward_pending_incidents
+from sec450.incidents import (
+    build_incident,
+    forward_pending_cluster_incidents,
+    forward_pending_incidents,
+    resend_report,
+    skip_backlog,
+)
 from sec450.mock_llm import MockLLMClient
 
 from .conftest import insert_events
@@ -118,3 +124,39 @@ def test_medium_cluster_sent_once_from_the_cluster(cfg, conn, clock):
     cfg.incidents.severities = ["high", "critical"]                         # mediums off: nothing more is sent
     _medium_cluster(conn)
     assert forward_pending_cluster_incidents(conn, cfg, clock, post=api) == []
+
+
+def test_forwarded_log_masks_credentials_but_keeps_attack_strings(cfg, conn, clock):
+    """The pod's API is readable by anyone, so credentials are masked as in /v1/logs."""
+    body = {"summary": "s", "matched_rule": {"id": "R3", "severity": "high"},
+            "timeline": [{"ts": "2026-10-08T14:00:00Z"}],
+            "raw_lines": [{"text": '203.0.113.9 - - [08/Oct/2026:10:00:00 -0400] "GET /login?user=bob&password=hunter2 '
+                                   'HTTP/1.1" 401 0 "-" "ua" "-"'},
+                          {"text": "GET /files/..%2f..%2fetc%2fpasswd?id=1%27%20OR%201=1 "
+                                   "Authorization: Bearer abc.def"}]}
+    log = build_incident(7, body)["log"]
+    assert "hunter2" not in log and "abc.def" not in log and log.count("[REDACTED]") == 2
+    assert "..%2f..%2fetc%2fpasswd" in log and "%27%20OR%201=1" in log
+
+    cfg.incidents.enabled = True
+    cfg.incidents.severities = ["medium"]
+    conn.execute("INSERT INTO incident_forwarding (id, enabled_at) VALUES (1, '2026-10-08T14:00:00Z')")
+    cid = _medium_cluster(conn)
+    insert_events(conn, [{"ts": "2026-10-08T14:00:09.000000Z", "target": "/x?token=s3cr3t-value", "status_code": 404}])
+    conn.execute("INSERT INTO cluster_event (cluster_id, event_id) SELECT %s, MAX(event_id) FROM event", (cid,))
+    api = FakeApi()
+    forward_pending_cluster_incidents(conn, cfg, clock, post=api)
+    assert "s3cr3t-value" not in api.posted[0]["log"] and "[REDACTED]" in api.posted[0]["log"]
+
+
+def test_skip_backlog_then_resend_one_report(inc_cfg, conn, clock):
+    """After a pause: the backlog is never sent, a chosen report is, and new ones are."""
+    (report_id,) = [r[0] for r in conn.execute("SELECT report_id FROM report")]
+    assert skip_backlog(conn, inc_cfg, clock) == (1, 0)
+    assert skip_backlog(conn, inc_cfg, clock) == (0, 0)                    # idempotent
+    api = FakeApi()
+    assert forward_pending_incidents(conn, inc_cfg, clock, post=api) == []
+    assert resend_report(conn, report_id) is True
+    assert forward_pending_incidents(conn, inc_cfg, clock, post=api) == [report_id]
+    assert _deliveries(conn) == [(report_id, "sent", "inc-1")]
+    assert resend_report(conn, 999_999) is False

@@ -6,7 +6,8 @@ finished (DONE). The API takes exactly {title, log, occurredAt, source} and
 rejects extra fields, so each one is mapped into that shape:
 
   title       the summary line, cut to 200 characters
-  log         the raw log lines, one per line, unmodified
+  log         the raw log lines, one per line, with credentials masked as in /v1/logs
+              (redact_text: passwords, tokens, keys, cookies; attack strings are kept)
   occurredAt  the first event's time (UTC)
   source      "sec450 <rule id> report <id>" or "sec450 <rule id> cluster <id>"
 
@@ -15,17 +16,26 @@ Each report or cluster is handled once. A 2xx response records the returned inci
 again would fail the same way). A network error, timeout or 5xx stops the cycle,
 and the report is retried on a later one, so an outage delays incidents instead of
 losing them.
+
+Turning forwarding back on after a pause would send every report made meanwhile. To
+start again from "now", mark that backlog first (README, "Posting incidents"):
+
+    python -m sec450.incidents status            # deliveries by status, and the backlog
+    python -m sec450.incidents skip-backlog      # never send what exists now
+    python -m sec450.incidents resend REPORT_ID  # send this report again on the next cycle
 """
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 from collections.abc import Callable
 
 import httpx
 
-from .config import Config, IncidentsConfig
-from .db import Connection, Row, transaction
+from .config import Config, IncidentsConfig, load_config
+from .db import Connection, Row, connect, one, transaction
+from .redact import redact_text
 from .timeutil import Clock, iso
 
 log = logging.getLogger(__name__)
@@ -38,7 +48,7 @@ def build_incident(report_id: int, body: dict) -> dict:
     timeline = body.get("timeline", [])
     return {
         "title": (body.get("summary") or f"SEC450 report {report_id}")[:200],
-        "log": "\n".join(line["text"] for line in body.get("raw_lines", [])) or body.get("summary", ""),
+        "log": "\n".join(redact_text(line["text"]) for line in body.get("raw_lines", [])) or body.get("summary", ""),
         "occurredAt": timeline[0]["ts"] if timeline else body.get("generated_at"),
         "source": f"sec450 {rule.get('id', '?')} report {report_id}"[:100],
     }
@@ -58,7 +68,7 @@ def build_cluster_incident(conn: Connection, cluster: Row, cfg: Config) -> dict:
                f"{cluster['group_key']} between {cluster['window_start']} and {cluster['window_end']}")
     return {
         "title": summary[:200],
-        "log": "\n".join(r["text"] for r in rows) or summary,
+        "log": "\n".join(redact_text(r["text"]) for r in rows) or summary,
         "occurredAt": rows[0]["ts"] if rows else cluster["window_start"],
         "source": f"sec450 {cluster['rule_id']} cluster {cluster['cluster_id']}"[:100],
     }
@@ -166,3 +176,63 @@ def forward_pending_cluster_incidents(conn: Connection, cfg: Config, clock: Cloc
         if outcome == "sent":
             sent.append(cl["cluster_id"])
     return sent
+
+
+PAUSED = "made while forwarding was paused"
+
+
+def skip_backlog(conn: Connection, cfg: Config, clock: Clock, detail: str = PAUSED) -> tuple[int, int]:
+    """Mark every report, and every finished medium cluster, not handled yet as skipped, so
+    forwarding (re)starts from now. Returns (reports, clusters) marked."""
+    now = iso(clock.now())
+    wanted = [s for s in cfg.incidents.severities if s not in ("high", "critical")]
+    with transaction(conn) as c:
+        reports = c.execute(
+            "INSERT INTO incident_delivery (report_id, status, detail, handled_at) "
+            "SELECT report_id, 'skipped', %s, %s FROM report ON CONFLICT DO NOTHING", (detail, now)).rowcount
+        clusters = c.execute(
+            f"INSERT INTO incident_cluster_delivery (cluster_id, status, detail, handled_at) "
+            f"SELECT cluster_id, 'skipped', %s, %s FROM cluster WHERE state = 'DONE' "
+            f"AND severity IN ({', '.join(['%s'] * len(wanted))}) ON CONFLICT DO NOTHING",  # noqa: S608  # nosec B608 - placeholders only
+            [detail, now, *wanted]).rowcount if wanted else 0
+    log.info("incident backlog skipped: %d reports, %d clusters", reports, clusters)
+    return reports, clusters
+
+
+def resend_report(conn: Connection, report_id: int) -> bool:
+    """Forget how a report was handled, so the next cycle sends it. False if it never was."""
+    with transaction(conn) as c:
+        return c.execute("DELETE FROM incident_delivery WHERE report_id = %s", (report_id,)).rowcount == 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m sec450.incidents")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status")
+    sub.add_parser("skip-backlog")
+    resend = sub.add_parser("resend")
+    resend.add_argument("report_id", type=int)
+    args = parser.parse_args(argv)
+    cfg = load_config()
+    conn = connect(cfg.database)
+    if args.cmd == "skip-backlog":
+        reports, clusters = skip_backlog(conn, cfg, Clock())
+        print(f"marked skipped: {reports} reports, {clusters} clusters")
+    elif args.cmd == "resend":
+        if not resend_report(conn, args.report_id):
+            print(f"report {args.report_id} had no delivery record; it is already pending")
+        else:
+            print(f"report {args.report_id} will be sent on the next cycle (if forwarding is enabled)")
+    else:
+        print("enabled:", cfg.incidents.enabled, "| severities:", ", ".join(cfg.incidents.severities))
+        for table in ("incident_delivery", "incident_cluster_delivery"):
+            rows = conn.execute(f"SELECT status, COUNT(*) FROM {table} GROUP BY 1 ORDER BY 1").fetchall()  # noqa: S608  # nosec B608 - fixed names
+            print(f"{table}:", ", ".join(f"{r[0]} {r[1]}" for r in rows) or "none")
+        pending = one(conn.execute("SELECT COUNT(*) FROM report r LEFT JOIN incident_delivery d USING (report_id) "
+                                   "WHERE d.report_id IS NULL"))[0]
+        print(f"reports not handled yet (sent on the next cycles if enabled): {pending}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -57,7 +57,7 @@ Known limitations of the SEC450 system as of 2026-12-04, after the move to Postg
 ## Integrations and operations
 
 32. **The incident API is paused (DD-18).** `incidents.enabled` stays false until the pod API's host firewall stops returning 403 for incidents with attack strings. Report 441 (R3) is recorded as rejected.
-33. **The incident forwarder sends unmasked lines.** It posts raw log lines unmodified, while `/v1/logs` masks credentials. On 2026-11-01 none of the 38 lines already sent held anything to mask, but the pod API is open to anyone (item 34), so masking should be added before forwarding is turned back on.
+33. **Forwarded incidents are readable by anyone.** Since 2026-12-04 the forwarder masks credentials in the log lines it sends, as `/v1/logs` does. The rest of each line (client IPs, usernames, paths, attack strings) still goes to the pod's API, which anyone can read (item 34).
 34. **The pod's incident API has flaws of its own.** These were found on 2026-11-01 with read-only checks:
     - It has no authentication: anyone can read every incident, including our log lines.
     - Anyone can call its reset endpoint, `POST /api/v1/test/reset`.
