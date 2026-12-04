@@ -1,0 +1,192 @@
+{
+  "date": "2026-12-04T01:30:28+00:00",
+  "tester": "https://seclog.redinbo.win/tester",
+  "target": "https://sec450-incident-api.onrender.com/system",
+  "problems": [],
+  "setup": {
+    "status": 201,
+    "body": {
+      "session_id": "eab322f8-a850-4403-b1a9-82b354223820"
+    }
+  },
+  "session_id": "eab322f8-a850-4403-b1a9-82b354223820",
+  "run": {
+    "status": 200
+  },
+  "report": {
+    "session_id": "eab322f8-a850-4403-b1a9-82b354223820",
+    "target_url": "https://sec450-incident-api.onrender.com/system",
+    "results": [
+      {
+        "test_id": "health",
+        "outcome": "pass",
+        "message": "GET /health returned 200 {status: ok}"
+      },
+      {
+        "test_id": "system-test-report",
+        "outcome": "pass",
+        "message": "system report returned coverage.code"
+      },
+      {
+        "test_id": "auth-missing-key",
+        "outcome": "fail",
+        "message": "GET /api/v1/incidents: expected HTTP 401, got 200"
+      },
+      {
+        "test_id": "auth-wrong-key",
+        "outcome": "fail",
+        "message": "GET /api/v1/incidents: expected HTTP 401, got 200"
+      },
+      {
+        "test_id": "auth-valid-key",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-start-after-end",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-span-31-days-plus-1s",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-malformed-timestamp",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-invalid-ip",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-bad-severity",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-limit-0",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-limit-1001",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-unknown",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-span-31-days",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-ipv6",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-limit-1",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "param-limit-1000",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "events-collected",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "collection-gaps-reported",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "filter-source-ip",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "clusters-list",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "filter-severity",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "ai-assessment-advisory",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "reports-list",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "report-bad-id",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "report-content",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      },
+      {
+        "test_id": "tls-versions",
+        "outcome": "skip",
+        "message": "TLS versions are only probed when the tester runs beside the target"
+      },
+      {
+        "test_id": "integrity-chains",
+        "outcome": "skip",
+        "message": "the tester holds no API key for this target"
+      }
+    ],
+    "coverage": {
+      "code": {
+        "covered": null,
+        "total": null,
+        "basis": "No line-coverage instrumentation is configured for this isolated course session"
+      },
+      "component": {
+        "covered": 4,
+        "total": 8,
+        "basis": "operations of the SEC450 interface (GET /health, GET /api/v1/incidents, GET /v1/clusters, GET /v1/reports, GET /v1/reports/{id}, GET /v1/integrity, POST /test/setup, GET /test/report) exercised by an executed test"
+      },
+      "system": {
+        "covered": 1,
+        "total": 30,
+        "basis": "acceptance criteria AC-01 to AC-30 (README.md) evaluated by a test that passed or failed: AC-24"
+      }
+    }
+  },
+  "system_report": {
+    "status": 200,
+    "body": {
+      "session_id": "eab322f8-a850-4403-b1a9-82b354223820",
+      "coverage": {
+        "code": {
+          "covered": null,
+          "total": null,
+          "basis": "No line-coverage instrumentation is configured for this isolated course session"
+        }
+      }
+    }
+  }
+}

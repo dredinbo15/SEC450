@@ -17,7 +17,7 @@ Every system endpoint is also served under `/system`, so `https://seclog.redinbo
 |---|---|
 | System base URL | `https://seclog.redinbo.win` |
 | Tester base URL | `https://seclog.redinbo.win/tester` |
-| Intra-pod specification URL | _(fill in: link to Pod C's shared specification)_ |
+| Intra-pod specification URL | https://github.com/dredinbo15/SEC450/blob/main/docs/testing-interface.md |
 | Access / run notes | No credentials for `/test`. Max times: tester setup 30 s, tester run 120 s (including target setup, project calls and coverage retrieval), system setup 5 s. One session at a time. |
 
 ## Access
@@ -161,8 +161,18 @@ Tests don't need to pass for this check; the interface has to work and the repor
 
 | Date | Tester → target | Session | Results (pass / fail / error / skip) | Problems to fix |
 |---|---|---|---|---|
-| | Team 102 → Team ___ | | | |
-| | Team ___ → Team 102 | | | |
+| 2026-12-04 01:30 UTC | Team 102 → Team 105 (`https://sec450-incident-api.onrender.com/system`) | `eab322f8-a850-4403-b1a9-82b354223820` | 2 / 2 / 0 / 24; format problems: none ([record](crosscheck/crosscheck-102-to-105.json)) | Team 105: `GET /api/v1/incidents` answers 200 without a key and with a wrong key (no authentication). Both: 24 checks skip because our suite tests the SEC450 log-query API, not Team 105's incident API; the pod needs one shared specification. A first attempt at 01:19 UTC got Team 105's 503 "Course session capacity reached", which our tester passed on unchanged. |
+| _not run yet_ | Team 105 → Team 102 | | | Needs Team 105's tester base URL. |
+
+### Team 105 incident-API suite
+
+`pytest sec450/pod_tests -rA` ([README](../sec450/pod_tests/README.md)) checks Team 105's API against their own OpenAPI contract, in their isolated test sessions. Run on 2026-12-04 at 01:31 UTC: **56 passed, 3 failed** ([full output](crosscheck/pod-tests-105-2026-12-04.txt)).
+
+| Failed test | Problem for Team 105 |
+|---|---|
+| `test_create_malformed_json_400` | Malformed JSON gets 400, but `ErrorResponse.field` is `'9'` (a character position) instead of a field name or null. |
+| `test_finding_incidents_readable_without_authentication` | `GET /api/v1/incidents` without credentials returns 200 with every incident (27). |
+| `test_finding_duplicate_submissions_accepted` | An identical second submission returns 201 with a new id; their spec says 200 with the existing incident. |
 
 ## Logs for the pod
 

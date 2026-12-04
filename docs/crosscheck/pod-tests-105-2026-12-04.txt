@@ -1,0 +1,127 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.1.1, pluggy-1.6.0
+rootdir: <repo>
+configfile: pyproject.toml
+plugins: anyio-4.15.1
+collected 59 items
+
+sec450/pod_tests/test_team105_incidents.py ...........................F. [ 49%]
+............................FF                                           [100%]
+
+=================================== FAILURES ===================================
+________________________ test_create_malformed_json_400 ________________________
+
+api = <httpx.Client object at 0x7a9fb9d43bc0>
+
+    def test_create_malformed_json_400(api: httpx.Client) -> None:
+        """Broken JSON -> 400 ErrorResponse. `field` is optional, but when set it should name a request field."""
+        err = check_error(api.post("/incidents", headers={"Content-Type": "application/json"}, content=b'{"title":'),
+                          400, "INVALID_REQUEST")
+>       assert err.get("field") in (None, "body"), \
+            f"ErrorResponse.field should be a field name or null, got {err.get('field')!r} (a parser offset?)"
+E       AssertionError: ErrorResponse.field should be a field name or null, got '9' (a parser offset?)
+E       assert '9' in (None, 'body')
+E        +  where '9' = <built-in method get of dict object at 0x7a9fb9b65940>('field')
+E        +    where <built-in method get of dict object at 0x7a9fb9b65940> = {'error': 'INVALID_REQUEST', 'message': 'JSON decode error', 'field': '9'}.get
+
+sec450/pod_tests/test_team105_incidents.py:236: AssertionError
+____________ test_finding_incidents_readable_without_authentication ____________
+
+api = <httpx.Client object at 0x7a9fb9d43bc0>
+
+    @pytest.mark.finding
+    def test_finding_incidents_readable_without_authentication(api: httpx.Client) -> None:
+        """Incident logs (attacker IPs, affected systems) should need credentials to read; their API has none."""
+        r = api.get("/incidents")   # no Authorization header; only the course session id
+>       assert r.status_code in (401, 403), (
+            f"SECURITY FINDING: GET /api/v1/incidents without credentials returned {r.status_code} with "
+            f"{len(body(r))} incidents. The spec declares no security scheme, so anyone can read, file and review "
+            "incidents.")
+E       AssertionError: SECURITY FINDING: GET /api/v1/incidents without credentials returned 200 with 27 incidents. The spec declares no security scheme, so anyone can read, file and review incidents.
+E       assert 200 in (401, 403)
+E        +  where 200 = <Response [200 OK]>.status_code
+
+sec450/pod_tests/test_team105_incidents.py:410: AssertionError
+_________________ test_finding_duplicate_submissions_accepted __________________
+
+api = <httpx.Client object at 0x7a9fb9d43bc0>
+
+    @pytest.mark.finding
+    def test_finding_duplicate_submissions_accepted(api: httpx.Client) -> None:
+        """Resending the same report should return the existing incident (their spec documents a 200 'Existing Team 102
+        report incident' response on POST /incidents), not create a second one."""
+        sent = payload(title="Team 102 Integration Test", source="Team 102")
+        first = check_incident(expect(api.post("/incidents", json=sent), 201))
+        r = api.post("/incidents", json=sent)
+        second = check_incident(body(r))
+>       assert r.status_code == 200 and second["id"] == first["id"], (
+            f"SECURITY FINDING / SPEC MISMATCH: an identical second submission returned {r.status_code} with a new id "
+            f"({second['id']} vs {first['id']}); the spec's 200 'Existing Team 102 report incident' did not happen. "
+            "Retries and replays duplicate incidents (production already holds duplicates).")
+E       AssertionError: SECURITY FINDING / SPEC MISMATCH: an identical second submission returned 201 with a new id (d729654d-f317-4e6c-bbf1-cc3d73b355ce vs f933202c-d05f-4985-a280-c575395bc136); the spec's 200 'Existing Team 102 report incident' did not happen. Retries and replays duplicate incidents (production already holds duplicates).
+E       assert (201 == 200)
+E        +  where 201 = <Response [201 Created]>.status_code
+
+sec450/pod_tests/test_team105_incidents.py:424: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED sec450/pod_tests/test_team105_incidents.py::test_index_lists_course_endpoints
+PASSED sec450/pod_tests/test_team105_incidents.py::test_setup_creates_session
+PASSED sec450/pod_tests/test_team105_incidents.py::test_setup_reused_id_conflicts
+PASSED sec450/pod_tests/test_team105_incidents.py::test_setup_rejects_bad_body[no-session-id]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_setup_rejects_bad_body[empty-session-id]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_setup_rejects_bad_body[no-setup]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_setup_rejects_bad_body[extra-key]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_report_for_known_session
+PASSED sec450/pod_tests/test_team105_incidents.py::test_report_unknown_session_404
+PASSED sec450/pod_tests/test_team105_incidents.py::test_report_without_session_id_400
+PASSED sec450/pod_tests/test_team105_incidents.py::test_unknown_session_header_404
+PASSED sec450/pod_tests/test_team105_incidents.py::test_health
+PASSED sec450/pod_tests/test_team105_incidents.py::test_team102_integration_incident_is_isolated
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_returns_incident
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_without_source
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_title_at_limit
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_rejects_invalid[missing-title]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_rejects_invalid[missing-log]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_rejects_invalid[missing-occurredAt]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_rejects_invalid[extra-field]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_rejects_invalid[title-201]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_rejects_invalid[empty-title]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_rejects_invalid[empty-log]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_rejects_invalid[bad-occurredAt]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_rejects_invalid[source-101]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_non_json_415[text-plain]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_create_non_json_415[form]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_get_unknown_id_404
+PASSED sec450/pod_tests/test_team105_incidents.py::test_list_includes_created
+PASSED sec450/pod_tests/test_team105_incidents.py::test_filter_by_state[RECEIVED]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_filter_by_state[UNDER_REVIEW]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_filter_by_state[POTENTIALLY_MATERIAL]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_filter_by_state[NOT_MATERIAL]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_filter_by_state[MATERIAL_CONFIRMED]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_filter_by_state[CLOSED]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_filter_unknown_state_400[BOGUS]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_filter_unknown_state_400[received]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_assessment_without_indicators_goes_under_review
+PASSED sec450/pod_tests/test_team105_incidents.py::test_assessment_with_indicator_is_potentially_material
+PASSED sec450/pod_tests/test_team105_incidents.py::test_second_assessment_409
+PASSED sec450/pod_tests/test_team105_incidents.py::test_review_before_assessment_409
+PASSED sec450/pod_tests/test_team105_incidents.py::test_not_material_review
+PASSED sec450/pod_tests/test_team105_incidents.py::test_disclosure_needs_material_review
+PASSED sec450/pod_tests/test_team105_incidents.py::test_full_workflow
+PASSED sec450/pod_tests/test_team105_incidents.py::test_review_rejects_invalid[bad-decision]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_review_rejects_invalid[empty-reviewer]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_review_rejects_invalid[no-reviewer]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_review_rejects_invalid[extra-field]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_review_non_json_415
+PASSED sec450/pod_tests/test_team105_incidents.py::test_related_validation
+PASSED sec450/pod_tests/test_team105_incidents.py::test_workflow_unknown_incident_404[POST-assessment-None]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_workflow_unknown_incident_404[POST-review-json1]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_workflow_unknown_incident_404[POST-related-json2]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_workflow_unknown_incident_404[POST-disclosure-None]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_workflow_unknown_incident_404[GET-reviews-None]
+PASSED sec450/pod_tests/test_team105_incidents.py::test_workflow_unknown_incident_404[GET-disclosures-None]
+FAILED sec450/pod_tests/test_team105_incidents.py::test_create_malformed_json_400
+FAILED sec450/pod_tests/test_team105_incidents.py::test_finding_incidents_readable_without_authentication
+FAILED sec450/pod_tests/test_team105_incidents.py::test_finding_duplicate_submissions_accepted
+======================== 3 failed, 56 passed in 16.21s =========================
