@@ -15,25 +15,25 @@ Status of AC-01 to AC-30 from the [README](../README.md#acceptance-criteria), as
 | AC-09 | Test, Auto | Pass | `test_detection_triage.py::test_token_length_boundary`, `test_named_secrets_redacted` |
 | AC-10 | Test, Auto | Pass | `test_detection_triage.py::test_triage_gating_and_advisory` |
 | AC-11 | Test, Auto | Pass | `test_detection_triage.py::test_ac11_llm_failure_path_still_reports` |
-| AC-12 | Inspection, Manual (non-blocking) | Pending: needs two raters | [procedure](#ac-12-ai-assessment-usefulness) |
+| AC-12 | Inspection, Manual (non-blocking) | Pending: needs two raters; [rating sheet](manual-checks/ac12-rating-sheet.md) ready | [procedure](#ac-12-ai-assessment-usefulness) |
 | AC-13 | Test, Auto | Pass | `test_api.py::test_filters` |
 | AC-14 | Test, Auto | Pass | `test_api.py::test_parameter_validation`, `test_thin_slice.py::test_ac14_report_by_id_errors` |
 | AC-15 | Test, Auto | Pass | `test_thin_slice.py::test_ac15_thin_slice_ssh_bruteforce_to_report`, `test_detection_triage.py::test_ac15_medium_done_without_report_high_reported` |
-| AC-16 | Inspection, Manual | Pending: needs a teammate who didn't write the report code | [procedure](#ac-16-report-readability) |
+| AC-16 | Inspection, Manual | Pending: needs a teammate who didn't write the report code; [reports and answer sheet](manual-checks/ac16-answer-sheet.md) ready | [procedure](#ac-16-report-readability) |
 | AC-17 | Test, Auto | Pass | `test_collection_integrity.py::test_quarantine_and_health_warning` |
 | AC-18 | Test, Auto | Pass | `test_collection_integrity.py::test_gap_opens_after_retries_and_closes` |
 | AC-19 | Test, Auto | Pass | `test_collection_integrity.py::test_clock_anomaly_boundary` |
-| AC-20 | Inspection + Test | Test passes; inspection done, sign-off pending | `test_raw_line_update_rejected`; [inspection](#ac-20-raw-lines-immutable) |
+| AC-20 | Inspection + Test | Pass; signed off 2026-12-04 by dredinbo15 ([sign-offs](#sign-offs)) | `test_raw_line_update_rejected`; [inspection](#ac-20-raw-lines-immutable) |
 | AC-21 | Test, Auto | Pass (PostgreSQL, 2026-11-18) | `test_collection_integrity.py::test_tamper_detection`; the migrated live database verifies intact: [migration](#migration-to-postgresql) |
 | AC-22 | Test, Auto | Pass (PostgreSQL, 2026-11-18) | `test_collection_integrity.py::test_retention_boundaries` |
 | AC-23 | Test, Auto | Pass | `test_req09_tls.py::test_tls_enforcement` |
-| AC-24 | Test + Inspection | Test passes; inspection done, sign-off pending | `test_api.py::test_auth`; [inspection](#ac-24-key-storage) |
+| AC-24 | Test + Inspection | Pass; signed off 2026-12-04 by dredinbo15 ([sign-offs](#sign-offs)) | `test_api.py::test_auth`; [inspection](#ac-24-key-storage) |
 | AC-25 | Test, Auto | Pass | `test_api.py::test_rate_limit` |
 | AC-26 | Test, Auto | Pass | `test_api.py::test_audit_chain_and_fail_closed` |
-| AC-27 | Test + Analysis | Test passes; outlier review pending | `test_req10_performance.py::test_query_performance`: p95 20 ms on PostgreSQL (24 ms on SQLite); [analysis](#ac-27-and-ac-28-analysis) |
-| AC-28 | Test + Analysis | Test passes; analysis pending | `test_req11_accuracy.py::test_detection_accuracy`: 3 seeds, 28/28 detected, 0 false alarms; [analysis](#ac-27-and-ac-28-analysis) |
+| AC-27 | Test + Analysis | Pass; signed off 2026-12-04 by dredinbo15 ([sign-offs](#sign-offs)) | `test_req10_performance.py::test_query_performance`: p95 18 ms on PostgreSQL on 2026-12-04 (24 ms on SQLite); [analysis](#ac-27-and-ac-28-analysis) |
+| AC-28 | Test + Analysis | Pass; signed off 2026-12-04 by dredinbo15 ([sign-offs](#sign-offs)) | `test_req11_accuracy.py::test_detection_accuracy`: 3 seeds, 28/28 detected, 0 false alarms; [analysis](#ac-27-and-ac-28-analysis) |
 | AC-29 | Demonstration, Manual | Pending: needs a teammate on a clean machine | [procedure](#ac-29-clean-clone-startup) |
-| AC-30 | Inspection, Manual | Inspection done, one fix made, sign-off pending | [inspection](#ac-30-single-configuration-file) |
+| AC-30 | Inspection, Manual | Pass, with the documented exceptions accepted; signed off 2026-12-04 by dredinbo15 ([sign-offs](#sign-offs)) | [inspection](#ac-30-single-configuration-file) |
 
 ## How the newer automated tests work
 
@@ -68,17 +68,13 @@ curl -k -H "Authorization: Bearer <key>" "https://localhost/v1/clusters?limit=50
 
 Two team members each rate the same 10 explanations as reasonable or not reasonable, independently. Pass: at least 8 of 10 are rated reasonable by both. A failure is recorded as a finding, not a blocker.
 
-| Cluster | Rule | Rater 1 | Rater 2 |
-|---------|------|---------|---------|
-| | | | |
+The 10 explanations, chosen at random from the last 7 days' Claude assessments, are in [manual-checks/ac12-rating-sheet.md](manual-checks/ac12-rating-sheet.md), with a column for each rater.
 
 ### AC-16 Report readability
 
 A teammate who didn't write `sec450/reports.py` gets one brute-force (R1), one injection (R3) and one large-transfer (R4) report from `/v1/reports/<id>`. Using only those reports, they answer who, what, where and when for each. Pass: all 12 answers are correct.
 
-| Report | Who | What | Where | When | All correct? |
-|--------|-----|------|-------|------|--------------|
-| | | | | | |
+The three reports (R1, R3 and R4, labelled A to C) are in [manual-checks/ac16-reports/](manual-checks/ac16-reports/), with the [answer sheet](manual-checks/ac16-answer-sheet.md). The answer key is kept outside the repo, so the teammate answering can't see it; whoever checks the answers gets it from dredinbo15.
 
 ### AC-29 Clean-clone startup
 
@@ -100,15 +96,33 @@ AC-27 prints p50, p95 and max, plus the 5 slowest queries for the outlier review
 
 AC-27 rerun on PostgreSQL on 2026-11-18, same host and seed (four runs): p50 8 to 9 ms, p95 20 to 21 ms, max 47 to 69 ms. `/v1/logs?limit=1000` is still the slowest kind of query, at 47 to 60 ms. The seed now loads with COPY; the queries, the 100,800 events and the full `/v1` stack are unchanged. Before the API reused its connections, p95 was 69 ms, because each request opened three new connections (~11 ms each).
 
+Rerun on 2026-12-04 on PostgreSQL, same 4-core, 8 GB host: AC-27 p50 8 ms, p95 18 ms, max 45 ms, 200 queries and no errors. AC-28 seeds 1, 2 and 3 each gave 28/28 detected and 0/28 false alarms.
+
+**Outlier review (AC-27):** the 4 slowest queries (42 to 45 ms) were all `/v1/logs?limit=1000` over 1 to 6 days, and the next was `/v1/events?limit=10` at 28 ms. `/v1/logs` returns up to 1,000 raw lines and masks each one, so its time grows with the result size. That's the query's real cost, not a measurement problem, and it is about 45 times under the 2 s limit.
+
+**Analysis (AC-28):** detection is 100% with no false alarms in all three seeded runs. The near-miss clients (4 failed logins, 15 distinct 404s, 8 MB of downloads) stayed under every threshold. Lowering R1 or R4 makes them false alarms, so the scorer can fail. These numbers come from synthetic traffic and are likely optimistic for real traffic (DD-03, [limitations](limitations.md) #25).
+
 ### Migration to PostgreSQL
 
 On 2026-11-18, a dry run of `python -m sec450.migrate_sqlite` copied a snapshot of the live SQLite database. It held 51,985 batches, 578,019 raw lines and events, 2,431 clusters, 2,023 reports, 24 API keys and 16,145 audit entries. All 17 tables compared row for row with the source, and both chains verified intact on PostgreSQL. The copy took 43 s and the checks 10 s. A new audit entry written after the copy continued both the id sequence and the chain.
 
 Limits to note in the analysis: the scenario set is synthetic (DD-03), so accuracy on real traffic would likely be lower. The live `traffic-gen` sends everything from one container address, so its `ground_truth` lines can't be scored per address the way the test scores them.
 
+## Sign-offs
+
+Signed off on 2026-12-04 by dredinbo15 (Team 102). Each was rechecked that day against the PostgreSQL build before sign-off:
+
+| AC | Rechecked on 2026-12-04 | Decision |
+|----|-------------------------|----------|
+| AC-20 | Only the collector's two `INSERT`s write `raw_line`; the `raw_line_no_update` trigger exists in the live database and `test_raw_line_update_rejected` passes | Pass |
+| AC-24 | All 33 stored keys (5 active) are 64-character SHA-256 hashes; no audit entry's parameters contain a key; neither `config.yaml` nor `config.example.yaml` holds one | Pass |
+| AC-27 | p95 18 ms, max 45 ms; outliers reviewed above (result size, not the harness) | Pass |
+| AC-28 | 3 seeds, 28/28 detected, 0 false alarms; analysis above | Pass |
+| AC-30 | All application settings come from `config.yaml`; secrets from `.env`. The Compose and lab values in the table below must match it by hand | Pass, with those exceptions accepted as documented |
+
 ## Inspections
 
-These were done on 2026-10-31 as input for the team's sign-off.
+These were done on 2026-10-31 as input for the team's sign-off, and rechecked on 2026-12-04 (above).
 
 ### AC-20 Raw lines immutable
 

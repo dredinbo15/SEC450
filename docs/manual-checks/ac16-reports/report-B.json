@@ -1,0 +1,195 @@
+{
+  "report_version": 1,
+  "cluster_id": 3257,
+  "previous_cluster_id": 3251,
+  "summary": "Path traversal or injection (high): 9 events from 172.20.0.3 between 2026-12-04T01:21:45.000000Z and 2026-12-04T01:21:50.337604Z; 934 bytes sent to the client.",
+  "matched_rule": {
+    "id": "R3",
+    "name": "Path traversal or injection",
+    "severity": "high",
+    "threshold": 1,
+    "window_seconds": 300
+  },
+  "requester": {
+    "client_ip": "172.20.0.3",
+    "usernames": [],
+    "api_key_ids": [],
+    "asn": [],
+    "country": []
+  },
+  "data_destination": {
+    "client_ip": "172.20.0.3",
+    "bytes_sent": 934
+  },
+  "timeline": [
+    {
+      "ts": "2026-12-04T01:21:45.000000Z",
+      "source": "nginx_access",
+      "host": "web01",
+      "action": "GET",
+      "target": "/../../../../etc/passwd",
+      "outcome": "failure",
+      "status_code": 400,
+      "bytes_sent": 150,
+      "clock_anomaly": false
+    },
+    {
+      "ts": "2026-12-04T01:21:46.000000Z",
+      "source": "nginx_access",
+      "host": "web01",
+      "action": "GET",
+      "target": "/files/..%2f..%2f..%2fetc%2fshadow",
+      "outcome": "failure",
+      "status_code": 400,
+      "bytes_sent": 150,
+      "clock_anomaly": false
+    },
+    {
+      "ts": "2026-12-04T01:21:47.000000Z",
+      "source": "nginx_access",
+      "host": "web01",
+      "action": "GET",
+      "target": "/index.html?id=1%27%20OR%201=1--",
+      "outcome": "success",
+      "status_code": 200,
+      "bytes_sent": 286,
+      "clock_anomaly": false
+    },
+    {
+      "ts": "2026-12-04T01:21:48.000000Z",
+      "source": "nginx_access",
+      "host": "web01",
+      "action": "GET",
+      "target": "/search?q=1+UNION+SELECT+username,password+FROM+users",
+      "outcome": "failure",
+      "status_code": 404,
+      "bytes_sent": 146,
+      "clock_anomaly": false
+    },
+    {
+      "ts": "2026-12-04T01:21:48.000000Z",
+      "source": "nginx_error",
+      "host": "web01",
+      "action": "nginx_error",
+      "target": "/search?q=1+UNION+SELECT+username,password+FROM+users",
+      "outcome": "failure",
+      "status_code": null,
+      "bytes_sent": 0,
+      "clock_anomaly": false
+    },
+    {
+      "ts": "2026-12-04T01:21:49.000000Z",
+      "source": "nginx_access",
+      "host": "web01",
+      "action": "GET",
+      "target": "/search?q=%3Cscript%3Ealert(document.cookie)%3C/script%3E",
+      "outcome": "failure",
+      "status_code": 404,
+      "bytes_sent": 146,
+      "clock_anomaly": false
+    },
+    {
+      "ts": "2026-12-04T01:21:49.000000Z",
+      "source": "nginx_error",
+      "host": "web01",
+      "action": "nginx_error",
+      "target": "/search?q=%3Cscript%3Ealert(document.cookie)%3C/script%3E",
+      "outcome": "failure",
+      "status_code": null,
+      "bytes_sent": 0,
+      "clock_anomaly": false
+    },
+    {
+      "ts": "2026-12-04T01:21:50.000000Z",
+      "source": "nginx_access",
+      "host": "web01",
+      "action": "GET",
+      "target": "/api/records?filter=x;cat%20/etc/passwd",
+      "outcome": "failure",
+      "status_code": 401,
+      "bytes_sent": 28,
+      "clock_anomaly": false
+    },
+    {
+      "ts": "2026-12-04T01:21:50.337604Z",
+      "source": "app",
+      "host": "app01",
+      "action": "api_request",
+      "target": "/api/records?filter=x;cat%20/etc/passwd",
+      "outcome": "failure",
+      "status_code": 401,
+      "bytes_sent": 28,
+      "clock_anomaly": false
+    }
+  ],
+  "ai_assessment": {
+    "status": "available",
+    "label": "AI-generated, advisory only",
+    "classification": "automated web attack probe (path traversal, SQLi, XSS, command injection)",
+    "recommended_severity": "medium",
+    "explanation": "One internal IP (172.20.0.3) sent a scripted sequence of classic payloads at 1/sec: traversal to /etc/passwd and /etc/shadow (400), SQLi and UNION SELECT (the 200 on static index.html at 286 bytes is likely just the page, not exploitation), XSS (404) and command injection on /api/records (401). None appear to have succeeded. The private-range source and textbook payloads suggest an internal scanner or security test, so this may be a false positive. Confirm whether the scan was authorized.",
+    "model": "claude-opus-5-5",
+    "received_at": "2026-12-04T01:22:59.053394Z"
+  },
+  "raw_lines": [
+    {
+      "raw_id": 953286,
+      "batch_id": 84090,
+      "source": "nginx_access",
+      "text": "172.20.0.3 - - [03/Dec/2026:20:21:45 -0500] \"GET /../../../../etc/passwd HTTP/1.1\" 400 150 \"-\" \"-\" \"-\""
+    },
+    {
+      "raw_id": 953287,
+      "batch_id": 84090,
+      "source": "nginx_access",
+      "text": "172.20.0.3 - - [03/Dec/2026:20:21:46 -0500] \"GET /files/..%2f..%2f..%2fetc%2fshadow HTTP/1.1\" 400 150 \"-\" \"-\" \"-\""
+    },
+    {
+      "raw_id": 953288,
+      "batch_id": 84090,
+      "source": "nginx_access",
+      "text": "172.20.0.3 - - [03/Dec/2026:20:21:47 -0500] \"GET /index.html?id=1%27%20OR%201=1-- HTTP/1.1\" 200 286 \"-\" \"Mozilla/5.0 (lab traffic-gen)\" \"-\""
+    },
+    {
+      "raw_id": 953289,
+      "batch_id": 84090,
+      "source": "nginx_access",
+      "text": "172.20.0.3 - - [03/Dec/2026:20:21:48 -0500] \"GET /search?q=1+UNION+SELECT+username,password+FROM+users HTTP/1.1\" 404 146 \"-\" \"Mozilla/5.0 (lab traffic-gen)\" \"-\""
+    },
+    {
+      "raw_id": 953292,
+      "batch_id": 84091,
+      "source": "nginx_error",
+      "text": "2026/12/03 20:21:48 [error] 22#22: *325 open() \"/usr/share/nginx/lab/search\" failed (2: No such file or directory), client: 172.20.0.3, server: web01, request: \"GET /search?q=1+UNION+SELECT+username,password+FROM+users HTTP/1.1\", host: \"lab-nginx\""
+    },
+    {
+      "raw_id": 953290,
+      "batch_id": 84090,
+      "source": "nginx_access",
+      "text": "172.20.0.3 - - [03/Dec/2026:20:21:49 -0500] \"GET /search?q=%3Cscript%3Ealert(document.cookie)%3C/script%3E HTTP/1.1\" 404 146 \"-\" \"Mozilla/5.0 (lab traffic-gen)\" \"-\""
+    },
+    {
+      "raw_id": 953293,
+      "batch_id": 84091,
+      "source": "nginx_error",
+      "text": "2026/12/03 20:21:49 [error] 22#22: *326 open() \"/usr/share/nginx/lab/search\" failed (2: No such file or directory), client: 172.20.0.3, server: web01, request: \"GET /search?q=%3Cscript%3Ealert(document.cookie)%3C/script%3E HTTP/1.1\", host: \"lab-nginx\""
+    },
+    {
+      "raw_id": 953291,
+      "batch_id": 84090,
+      "source": "nginx_access",
+      "text": "172.20.0.3 - - [03/Dec/2026:20:21:50 -0500] \"GET /api/records?filter=x;cat%20/etc/passwd HTTP/1.1\" 401 28 \"-\" \"Mozilla/5.0 (lab traffic-gen)\" \"-\""
+    },
+    {
+      "raw_id": 953306,
+      "batch_id": 84093,
+      "source": "app",
+      "text": "{\"ts\": \"2026-12-04T01:21:50.337604Z\", \"event\": \"api_request\", \"outcome\": \"failure\", \"peer_ip\": \"172.20.0.10\", \"x_forwarded_for\": \"172.20.0.3\", \"user\": null, \"api_key_id\": null, \"path\": \"/api/records?filter=x;cat%20/etc/passwd\", \"status\": 401, \"bytes\": 28}"
+    }
+  ],
+  "integrity": {
+    "status": "intact",
+    "batches": 53397
+  },
+  "collection_gaps": []
+}

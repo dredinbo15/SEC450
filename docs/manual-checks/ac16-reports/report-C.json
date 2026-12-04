@@ -1,0 +1,93 @@
+{
+  "report_version": 1,
+  "cluster_id": 3252,
+  "previous_cluster_id": 3247,
+  "summary": "Large data transfer (critical): 3 events from 172.20.0.3 between 2026-12-01T20:16:51.000000Z and 2026-12-01T20:16:55.000000Z; 12582912 bytes sent to the client.",
+  "matched_rule": {
+    "id": "R4",
+    "name": "Large data transfer",
+    "severity": "critical",
+    "threshold": 10485760,
+    "window_seconds": 600
+  },
+  "requester": {
+    "client_ip": "172.20.0.3",
+    "usernames": [],
+    "api_key_ids": [],
+    "asn": [],
+    "country": []
+  },
+  "data_destination": {
+    "client_ip": "172.20.0.3",
+    "bytes_sent": 12582912
+  },
+  "timeline": [
+    {
+      "ts": "2026-12-01T20:16:51.000000Z",
+      "source": "nginx_access",
+      "host": "web01",
+      "action": "GET",
+      "target": "/files/dataset-2026.bin",
+      "outcome": "success",
+      "status_code": 200,
+      "bytes_sent": 4194304,
+      "clock_anomaly": false
+    },
+    {
+      "ts": "2026-12-01T20:16:53.000000Z",
+      "source": "nginx_access",
+      "host": "web01",
+      "action": "GET",
+      "target": "/files/dataset-2026.bin",
+      "outcome": "success",
+      "status_code": 200,
+      "bytes_sent": 4194304,
+      "clock_anomaly": false
+    },
+    {
+      "ts": "2026-12-01T20:16:55.000000Z",
+      "source": "nginx_access",
+      "host": "web01",
+      "action": "GET",
+      "target": "/files/dataset-2026.bin",
+      "outcome": "success",
+      "status_code": 200,
+      "bytes_sent": 4194304,
+      "clock_anomaly": false
+    }
+  ],
+  "ai_assessment": {
+    "status": "available",
+    "label": "AI-generated, advisory only",
+    "classification": "repeated file download (likely benign)",
+    "recommended_severity": "low",
+    "explanation": "Three successful GETs of the same file /files/dataset-2026.bin from internal IP 172.20.0.3 within 4s, each exactly 4 MiB (~12 MiB total). This looks like the same file fetched repeatedly by a script, retry loop or health check, not exfiltration of varied data. The source is a private (likely container) address, there is no authenticated user, and the volume is small. Probable false positive for critical. Confirm the client is a known internal service.",
+    "model": "claude-opus-5-5",
+    "received_at": "2026-12-01T20:18:03.697728Z"
+  },
+  "raw_lines": [
+    {
+      "raw_id": 951741,
+      "batch_id": 83954,
+      "source": "nginx_access",
+      "text": "172.20.0.3 - - [01/Dec/2026:15:16:51 -0500] \"GET /files/dataset-2026.bin HTTP/1.1\" 200 4194304 \"-\" \"Mozilla/5.0 (lab traffic-gen)\" \"-\""
+    },
+    {
+      "raw_id": 951742,
+      "batch_id": 83954,
+      "source": "nginx_access",
+      "text": "172.20.0.3 - - [01/Dec/2026:15:16:53 -0500] \"GET /files/dataset-2026.bin HTTP/1.1\" 200 4194304 \"-\" \"Mozilla/5.0 (lab traffic-gen)\" \"-\""
+    },
+    {
+      "raw_id": 951743,
+      "batch_id": 83954,
+      "source": "nginx_access",
+      "text": "172.20.0.3 - - [01/Dec/2026:15:16:55 -0500] \"GET /files/dataset-2026.bin HTTP/1.1\" 200 4194304 \"-\" \"Mozilla/5.0 (lab traffic-gen)\" \"-\""
+    }
+  ],
+  "integrity": {
+    "status": "intact",
+    "batches": 53335
+  },
+  "collection_gaps": []
+}
