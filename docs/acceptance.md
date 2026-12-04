@@ -11,7 +11,7 @@ Status of AC-01 to AC-30 from the [README](../README.md#acceptance-criteria), as
 | AC-05 | Test, Auto | Pass | `test_req02_requester.py::test_forwarded_ip_trust` |
 | AC-06 | Test, Auto | Pass | `test_req03_detection.py::test_rule_thresholds_and_windows` (12 cases) |
 | AC-07 | Test, Auto | Pass | `test_req03_detection.py::test_detection_latency`: 20 runs, max 59 s (limit 300 s) |
-| AC-08 | Demonstration + Inspection, Manual | Automated part passes; demonstration pending | `test_threshold_change_needs_only_config`; [procedure](#ac-08-thresholds-configurable-without-code-changes) |
+| AC-08 | Demonstration + Inspection, Manual | Pass; demonstrated 2026-12-04 on the live stack ([record](#ac-08-thresholds-configurable-without-code-changes)) | `test_threshold_change_needs_only_config`; [procedure](#ac-08-thresholds-configurable-without-code-changes) |
 | AC-09 | Test, Auto | Pass | `test_detection_triage.py::test_token_length_boundary`, `test_named_secrets_redacted` |
 | AC-10 | Test, Auto | Pass | `test_detection_triage.py::test_triage_gating_and_advisory` |
 | AC-11 | Test, Auto | Pass | `test_detection_triage.py::test_ac11_llm_failure_path_still_reports` |
@@ -56,7 +56,9 @@ The `traffic-gen` container's own bursts also come from that address, so send th
 
 | Date | Who | Cluster created? | Tracked files changed | Result |
 |------|-----|------------------|-----------------------|--------|
-| | | | | |
+| 2026-12-04 01:43–01:45 UTC | Run by Claude Code at dredinbo15's request, on the live stack | Yes: R1 cluster 3258 (high), created 01:44:35, 58 s after the 3 failed logins (user `ac08demo`); it holds exactly those 3 events | None: `git status` and `git diff` empty; `config.yaml` is ignored (`!!`) | Pass |
+
+Steps: R1 `threshold` 5 → 3 in `config.yaml`, `docker compose restart collector` (it then read threshold 3), 3 failed SSH logins sent from `traffic-gen` while no other failed login was in R1's 5-minute window, cluster checked, then `config.yaml` restored byte for byte and the collector restarted (threshold 5 again). Cluster 3258 is a demo cluster; its report and AI assessment are generated like any other.
 
 ### AC-12 AI assessment usefulness
 
