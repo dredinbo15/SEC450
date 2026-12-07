@@ -32,7 +32,7 @@ Status of AC-01 to AC-30 from the [README](../README.md#acceptance-criteria), as
 | AC-26 | Test, Auto | Pass | `test_api.py::test_audit_chain_and_fail_closed` |
 | AC-27 | Test + Analysis | Pass; signed off 2026-12-04 by dredinbo15 ([sign-offs](#sign-offs)) | `test_req10_performance.py::test_query_performance`: p95 18 ms on PostgreSQL on 2026-12-04 (24 ms on SQLite); [analysis](#ac-27-and-ac-28-analysis) |
 | AC-28 | Test + Analysis | Pass; signed off 2026-12-04 by dredinbo15 ([sign-offs](#sign-offs)) | `test_req11_accuracy.py::test_detection_accuracy`: 3 seeds, 28/28 detected, 0 false alarms; [analysis](#ac-27-and-ac-28-analysis) |
-| AC-29 | Demonstration, Manual | Pending: needs a teammate on a clean machine | [procedure](#ac-29-clean-clone-startup) |
+| AC-29 | Demonstration, Manual | Pass; demonstrated 2026-12-07 | [record](#ac-29-clean-clone-startup) |
 | AC-30 | Inspection, Manual | Pass, with the documented exceptions accepted; signed off 2026-12-04 by dredinbo15 ([sign-offs](#sign-offs)) | [inspection](#ac-30-single-configuration-file) |
 
 ## How the newer automated tests work
@@ -84,7 +84,7 @@ On a machine with only Docker, a teammate who didn't write the deployment files 
 
 | Date | Who | Machine | Time to healthy (≤ 600 s) | R1 report? | Result |
 |------|-----|---------|---------------------------|------------|--------|
-| | | | | | |
+|12/7/26 | Brandon Baker | Windows PC, Docker Desktop | 291 s | Yes, report ID 1 | Pass |
 
 ### AC-27 and AC-28 analysis
 
