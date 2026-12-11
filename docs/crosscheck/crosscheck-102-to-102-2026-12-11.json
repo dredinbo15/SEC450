@@ -1,0 +1,210 @@
+{
+  "date": "2026-12-11T22:40:24+00:00",
+  "tester": "https://seclog.redinbo.win/tester",
+  "target": "https://seclog.redinbo.win/system",
+  "problems": [],
+  "setup": {
+    "status": 201,
+    "body": {
+      "session_id": "04383a4d-bbb9-40a5-8369-ed75e5121b5f"
+    }
+  },
+  "session_id": "04383a4d-bbb9-40a5-8369-ed75e5121b5f",
+  "run": {
+    "status": 200
+  },
+  "report": {
+    "session_id": "04383a4d-bbb9-40a5-8369-ed75e5121b5f",
+    "target_url": "https://seclog.redinbo.win/system",
+    "results": [
+      {
+        "test_id": "health",
+        "outcome": "pass",
+        "message": "GET /health returned 200 {status: ok}"
+      },
+      {
+        "test_id": "system-test-report",
+        "outcome": "pass",
+        "message": "system report returned coverage.code"
+      },
+      {
+        "test_id": "auth-missing-key",
+        "outcome": "pass",
+        "message": "HTTP 401 with WWW-Authenticate: Bearer and no data"
+      },
+      {
+        "test_id": "auth-wrong-key",
+        "outcome": "pass",
+        "message": "HTTP 401 with WWW-Authenticate: Bearer and no data"
+      },
+      {
+        "test_id": "auth-valid-key",
+        "outcome": "pass",
+        "message": "valid key: HTTP 200 with 100 events"
+      },
+      {
+        "test_id": "param-start-after-end",
+        "outcome": "pass",
+        "message": "param-start-after-end: HTTP 400 with an error body and no data"
+      },
+      {
+        "test_id": "param-span-31-days-plus-1s",
+        "outcome": "pass",
+        "message": "param-span-31-days-plus-1s: HTTP 400 with an error body and no data"
+      },
+      {
+        "test_id": "param-malformed-timestamp",
+        "outcome": "pass",
+        "message": "param-malformed-timestamp: HTTP 400 with an error body and no data"
+      },
+      {
+        "test_id": "param-invalid-ip",
+        "outcome": "pass",
+        "message": "param-invalid-ip: HTTP 400 with an error body and no data"
+      },
+      {
+        "test_id": "param-bad-severity",
+        "outcome": "pass",
+        "message": "param-bad-severity: HTTP 400 with an error body and no data"
+      },
+      {
+        "test_id": "param-limit-0",
+        "outcome": "pass",
+        "message": "param-limit-0: HTTP 400 with an error body and no data"
+      },
+      {
+        "test_id": "param-limit-1001",
+        "outcome": "pass",
+        "message": "param-limit-1001: HTTP 400 with an error body and no data"
+      },
+      {
+        "test_id": "param-unknown",
+        "outcome": "pass",
+        "message": "param-unknown: HTTP 400 with an error body and no data"
+      },
+      {
+        "test_id": "param-span-31-days",
+        "outcome": "pass",
+        "message": "param-span-31-days: HTTP 200"
+      },
+      {
+        "test_id": "param-ipv6",
+        "outcome": "pass",
+        "message": "param-ipv6: HTTP 200"
+      },
+      {
+        "test_id": "param-limit-1",
+        "outcome": "pass",
+        "message": "param-limit-1: HTTP 200"
+      },
+      {
+        "test_id": "param-limit-1000",
+        "outcome": "pass",
+        "message": "param-limit-1000: HTTP 200"
+      },
+      {
+        "test_id": "events-collected",
+        "outcome": "pass",
+        "message": "latest event at 2026-12-11T22:40:17.000000Z"
+      },
+      {
+        "test_id": "collection-gaps-reported",
+        "outcome": "pass",
+        "message": "query response lists 0 collection gaps in the last 24 hours"
+      },
+      {
+        "test_id": "filter-source-ip",
+        "outcome": "pass",
+        "message": "source_ip=172.18.0.6 returned 310 events, all from that IP"
+      },
+      {
+        "test_id": "clusters-list",
+        "outcome": "pass",
+        "message": "HTTP 200 with 64 clusters in the last 24 hours"
+      },
+      {
+        "test_id": "filter-severity",
+        "outcome": "pass",
+        "message": "severity=high returned 38 clusters, all high"
+      },
+      {
+        "test_id": "ai-assessment-advisory",
+        "outcome": "pass",
+        "message": "452 triaged clusters labeled 'AI-generated, advisory only' with the rule severity kept apart"
+      },
+      {
+        "test_id": "reports-list",
+        "outcome": "pass",
+        "message": "HTTP 200 with 51 reports in the last 24 hours"
+      },
+      {
+        "test_id": "report-bad-id",
+        "outcome": "pass",
+        "message": "non-numeric and zero ids get 400, an unknown id gets 404"
+      },
+      {
+        "test_id": "report-content",
+        "outcome": "pass",
+        "message": "report 3093 has all REQ-06 fields and 8 raw lines"
+      },
+      {
+        "test_id": "tls-plain-http-refused",
+        "outcome": "pass",
+        "message": "plain HTTP connection was closed without a response"
+      },
+      {
+        "test_id": "tls-1.2-accepted",
+        "outcome": "pass",
+        "message": "handshake completed with TLSv1.2"
+      },
+      {
+        "test_id": "tls-1.3-accepted",
+        "outcome": "pass",
+        "message": "handshake completed with TLSv1.3"
+      },
+      {
+        "test_id": "integrity-chains",
+        "outcome": "pass",
+        "message": "batch chain intact (49528 batches), audit chain intact (16559 entries)"
+      }
+    ],
+    "coverage": {
+      "code": {
+        "covered": null,
+        "total": null,
+        "basis": "source lines of the sec450 package; line coverage is not instrumented in the deployed service (CI runs the pytest suite, tests/, on every push)"
+      },
+      "component": {
+        "covered": 8,
+        "total": 8,
+        "basis": "operations of the SEC450 interface (GET /health, GET /v1/events, GET /v1/clusters, GET /v1/reports, GET /v1/reports/{id}, GET /v1/integrity, POST /test/setup, GET /test/report) exercised by an executed test"
+      },
+      "system": {
+        "covered": 7,
+        "total": 30,
+        "basis": "acceptance criteria AC-01 to AC-30 (README.md) evaluated by a test that passed or failed: AC-13, AC-14, AC-15, AC-21, AC-23, AC-24, AC-26"
+      },
+      "model": {
+        "covered": 7,
+        "total": 12,
+        "basis": "design requirements REQ-01 to REQ-12 (README.md, design version 2026-12-03) evaluated by a test that passed or failed: REQ-01, REQ-04, REQ-05, REQ-06, REQ-07, REQ-08, REQ-09; requirement-to-test mapping: https://github.com/dredinbo15/sec450/blob/main/docs/testing-interface.md#model-coverage"
+      }
+    }
+  },
+  "system_report": {
+    "status": 200,
+    "body": {
+      "session_id": "04383a4d-bbb9-40a5-8369-ed75e5121b5f",
+      "coverage": {
+        "code": {
+          "covered": null,
+          "total": null,
+          "basis": "source lines of the sec450 package; line coverage is not instrumented in the deployed service (CI runs the pytest suite, tests/, on every push)"
+        }
+      }
+    }
+  },
+  "outcomes": {
+    "pass": 30
+  }
+}
