@@ -1,0 +1,105 @@
+{
+  "date": "2026-12-11T22:42:38+00:00",
+  "tester": "https://sec450-incident-api.onrender.com/tester",
+  "target": "https://seclog.redinbo.win/system",
+  "problems": [],
+  "setup": {
+    "status": 201,
+    "body": {
+      "session_id": "c6ea9b4d-8c9c-4e13-a5db-f3de7372827e"
+    }
+  },
+  "session_id": "c6ea9b4d-8c9c-4e13-a5db-f3de7372827e",
+  "run": {
+    "status": 200
+  },
+  "report": {
+    "session_id": "c6ea9b4d-8c9c-4e13-a5db-f3de7372827e",
+    "target_url": "https://seclog.redinbo.win/system",
+    "results": [
+      {
+        "test_id": "health.ok",
+        "outcome": "pass",
+        "message": "HTTP 200 and Team 102 response contract matched"
+      },
+      {
+        "test_id": "auth.missing-key",
+        "outcome": "pass",
+        "message": "HTTP 401 and Team 102 response contract matched"
+      },
+      {
+        "test_id": "auth.invalid-key",
+        "outcome": "pass",
+        "message": "HTTP 401 and Team 102 response contract matched"
+      },
+      {
+        "test_id": "events.list",
+        "outcome": "pass",
+        "message": "HTTP 200 and Team 102 response contract matched"
+      },
+      {
+        "test_id": "events.invalid-limit",
+        "outcome": "pass",
+        "message": "HTTP 400 and Team 102 response contract matched"
+      },
+      {
+        "test_id": "logs.list",
+        "outcome": "pass",
+        "message": "HTTP 200 and Team 102 response contract matched"
+      },
+      {
+        "test_id": "reports.list",
+        "outcome": "pass",
+        "message": "HTTP 200 and Team 102 response contract matched"
+      },
+      {
+        "test_id": "reports.detail",
+        "outcome": "pass",
+        "message": "HTTP 200 and Team 102 response contract matched"
+      },
+      {
+        "test_id": "reports.invalid-id",
+        "outcome": "pass",
+        "message": "HTTP 400 and Team 102 response contract matched"
+      },
+      {
+        "test_id": "integrity.intact",
+        "outcome": "pass",
+        "message": "HTTP 200 and Team 102 response contract matched"
+      }
+    ],
+    "coverage": {
+      "code": {
+        "covered": null,
+        "total": null,
+        "basis": "source lines of the sec450 package; line coverage is not instrumented in the deployed service (CI runs the pytest suite, tests/, on every push)"
+      },
+      "component": {
+        "covered": null,
+        "total": null,
+        "basis": "Component coverage is unknown: the approved pod component inventory and case mapping are pending."
+      },
+      "system": {
+        "covered": null,
+        "total": null,
+        "basis": "System coverage is unknown: the approved pod system inventory and case mapping are pending."
+      }
+    }
+  },
+  "system_report": {
+    "status": 200,
+    "body": {
+      "session_id": "c6ea9b4d-8c9c-4e13-a5db-f3de7372827e",
+      "coverage": {
+        "code": {
+          "covered": null,
+          "total": null,
+          "basis": "source lines of the sec450 package; line coverage is not instrumented in the deployed service (CI runs the pytest suite, tests/, on every push)"
+        }
+      }
+    }
+  },
+  "outcomes": {
+    "pass": 10
+  }
+}
