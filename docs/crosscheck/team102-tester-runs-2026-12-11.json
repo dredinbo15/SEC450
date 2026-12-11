@@ -1,0 +1,612 @@
+{
+  "description": "Team 102's deployed course tester (https://seclog.redinbo.win/tester), run with sec450.crosscheck on 2026-12-11 after deploying b676c94: against our own system and against Team 105's system.",
+  "commit": "b676c94",
+  "summary": [
+    {
+      "run": "102-to-102",
+      "tester": "https://seclog.redinbo.win/tester",
+      "target": "https://seclog.redinbo.win/system",
+      "session_id": "04383a4d-bbb9-40a5-8369-ed75e5121b5f",
+      "date": "2026-12-11T22:40:24+00:00",
+      "outcomes": {
+        "pass": 30
+      },
+      "coverage": {
+        "code": "None/None",
+        "component": "8/8",
+        "system": "7/30",
+        "model": "7/12"
+      },
+      "not_passing": [],
+      "format_problems": []
+    },
+    {
+      "run": "102-to-105",
+      "tester": "https://seclog.redinbo.win/tester",
+      "target": "https://sec450-incident-api.onrender.com/system",
+      "session_id": "96820f26-7226-432d-8273-4e06537c2b00",
+      "date": "2026-12-11T22:40:26+00:00",
+      "outcomes": {
+        "pass": 55,
+        "skip": 1,
+        "fail": 3
+      },
+      "coverage": {
+        "code": "None/None",
+        "component": "14/14",
+        "system": "None/None"
+      },
+      "not_passing": [
+        "skip team102-integration-incident-is-isolated",
+        "fail create-malformed-json-400",
+        "fail finding-incidents-readable-without-authentication",
+        "fail finding-duplicate-submissions-accepted"
+      ],
+      "format_problems": []
+    }
+  ],
+  "runs": {
+    "102-to-102": {
+      "date": "2026-12-11T22:40:24+00:00",
+      "tester": "https://seclog.redinbo.win/tester",
+      "target": "https://seclog.redinbo.win/system",
+      "problems": [],
+      "setup": {
+        "status": 201,
+        "body": {
+          "session_id": "04383a4d-bbb9-40a5-8369-ed75e5121b5f"
+        }
+      },
+      "session_id": "04383a4d-bbb9-40a5-8369-ed75e5121b5f",
+      "run": {
+        "status": 200
+      },
+      "report": {
+        "session_id": "04383a4d-bbb9-40a5-8369-ed75e5121b5f",
+        "target_url": "https://seclog.redinbo.win/system",
+        "results": [
+          {
+            "test_id": "health",
+            "outcome": "pass",
+            "message": "GET /health returned 200 {status: ok}"
+          },
+          {
+            "test_id": "system-test-report",
+            "outcome": "pass",
+            "message": "system report returned coverage.code"
+          },
+          {
+            "test_id": "auth-missing-key",
+            "outcome": "pass",
+            "message": "HTTP 401 with WWW-Authenticate: Bearer and no data"
+          },
+          {
+            "test_id": "auth-wrong-key",
+            "outcome": "pass",
+            "message": "HTTP 401 with WWW-Authenticate: Bearer and no data"
+          },
+          {
+            "test_id": "auth-valid-key",
+            "outcome": "pass",
+            "message": "valid key: HTTP 200 with 100 events"
+          },
+          {
+            "test_id": "param-start-after-end",
+            "outcome": "pass",
+            "message": "param-start-after-end: HTTP 400 with an error body and no data"
+          },
+          {
+            "test_id": "param-span-31-days-plus-1s",
+            "outcome": "pass",
+            "message": "param-span-31-days-plus-1s: HTTP 400 with an error body and no data"
+          },
+          {
+            "test_id": "param-malformed-timestamp",
+            "outcome": "pass",
+            "message": "param-malformed-timestamp: HTTP 400 with an error body and no data"
+          },
+          {
+            "test_id": "param-invalid-ip",
+            "outcome": "pass",
+            "message": "param-invalid-ip: HTTP 400 with an error body and no data"
+          },
+          {
+            "test_id": "param-bad-severity",
+            "outcome": "pass",
+            "message": "param-bad-severity: HTTP 400 with an error body and no data"
+          },
+          {
+            "test_id": "param-limit-0",
+            "outcome": "pass",
+            "message": "param-limit-0: HTTP 400 with an error body and no data"
+          },
+          {
+            "test_id": "param-limit-1001",
+            "outcome": "pass",
+            "message": "param-limit-1001: HTTP 400 with an error body and no data"
+          },
+          {
+            "test_id": "param-unknown",
+            "outcome": "pass",
+            "message": "param-unknown: HTTP 400 with an error body and no data"
+          },
+          {
+            "test_id": "param-span-31-days",
+            "outcome": "pass",
+            "message": "param-span-31-days: HTTP 200"
+          },
+          {
+            "test_id": "param-ipv6",
+            "outcome": "pass",
+            "message": "param-ipv6: HTTP 200"
+          },
+          {
+            "test_id": "param-limit-1",
+            "outcome": "pass",
+            "message": "param-limit-1: HTTP 200"
+          },
+          {
+            "test_id": "param-limit-1000",
+            "outcome": "pass",
+            "message": "param-limit-1000: HTTP 200"
+          },
+          {
+            "test_id": "events-collected",
+            "outcome": "pass",
+            "message": "latest event at 2026-12-11T22:40:17.000000Z"
+          },
+          {
+            "test_id": "collection-gaps-reported",
+            "outcome": "pass",
+            "message": "query response lists 0 collection gaps in the last 24 hours"
+          },
+          {
+            "test_id": "filter-source-ip",
+            "outcome": "pass",
+            "message": "source_ip=172.18.0.6 returned 310 events, all from that IP"
+          },
+          {
+            "test_id": "clusters-list",
+            "outcome": "pass",
+            "message": "HTTP 200 with 64 clusters in the last 24 hours"
+          },
+          {
+            "test_id": "filter-severity",
+            "outcome": "pass",
+            "message": "severity=high returned 38 clusters, all high"
+          },
+          {
+            "test_id": "ai-assessment-advisory",
+            "outcome": "pass",
+            "message": "452 triaged clusters labeled 'AI-generated, advisory only' with the rule severity kept apart"
+          },
+          {
+            "test_id": "reports-list",
+            "outcome": "pass",
+            "message": "HTTP 200 with 51 reports in the last 24 hours"
+          },
+          {
+            "test_id": "report-bad-id",
+            "outcome": "pass",
+            "message": "non-numeric and zero ids get 400, an unknown id gets 404"
+          },
+          {
+            "test_id": "report-content",
+            "outcome": "pass",
+            "message": "report 3093 has all REQ-06 fields and 8 raw lines"
+          },
+          {
+            "test_id": "tls-plain-http-refused",
+            "outcome": "pass",
+            "message": "plain HTTP connection was closed without a response"
+          },
+          {
+            "test_id": "tls-1.2-accepted",
+            "outcome": "pass",
+            "message": "handshake completed with TLSv1.2"
+          },
+          {
+            "test_id": "tls-1.3-accepted",
+            "outcome": "pass",
+            "message": "handshake completed with TLSv1.3"
+          },
+          {
+            "test_id": "integrity-chains",
+            "outcome": "pass",
+            "message": "batch chain intact (49528 batches), audit chain intact (16559 entries)"
+          }
+        ],
+        "coverage": {
+          "code": {
+            "covered": null,
+            "total": null,
+            "basis": "source lines of the sec450 package; line coverage is not instrumented in the deployed service (CI runs the pytest suite, tests/, on every push)"
+          },
+          "component": {
+            "covered": 8,
+            "total": 8,
+            "basis": "operations of the SEC450 interface (GET /health, GET /v1/events, GET /v1/clusters, GET /v1/reports, GET /v1/reports/{id}, GET /v1/integrity, POST /test/setup, GET /test/report) exercised by an executed test"
+          },
+          "system": {
+            "covered": 7,
+            "total": 30,
+            "basis": "acceptance criteria AC-01 to AC-30 (README.md) evaluated by a test that passed or failed: AC-13, AC-14, AC-15, AC-21, AC-23, AC-24, AC-26"
+          },
+          "model": {
+            "covered": 7,
+            "total": 12,
+            "basis": "design requirements REQ-01 to REQ-12 (README.md, design version 2026-12-03) evaluated by a test that passed or failed: REQ-01, REQ-04, REQ-05, REQ-06, REQ-07, REQ-08, REQ-09; requirement-to-test mapping: https://github.com/dredinbo15/sec450/blob/main/docs/testing-interface.md#model-coverage"
+          }
+        }
+      },
+      "system_report": {
+        "status": 200,
+        "body": {
+          "session_id": "04383a4d-bbb9-40a5-8369-ed75e5121b5f",
+          "coverage": {
+            "code": {
+              "covered": null,
+              "total": null,
+              "basis": "source lines of the sec450 package; line coverage is not instrumented in the deployed service (CI runs the pytest suite, tests/, on every push)"
+            }
+          }
+        }
+      },
+      "outcomes": {
+        "pass": 30
+      }
+    },
+    "102-to-105": {
+      "date": "2026-12-11T22:40:26+00:00",
+      "tester": "https://seclog.redinbo.win/tester",
+      "target": "https://sec450-incident-api.onrender.com/system",
+      "problems": [],
+      "setup": {
+        "status": 201,
+        "body": {
+          "session_id": "96820f26-7226-432d-8273-4e06537c2b00"
+        }
+      },
+      "session_id": "96820f26-7226-432d-8273-4e06537c2b00",
+      "run": {
+        "status": 200
+      },
+      "report": {
+        "session_id": "96820f26-7226-432d-8273-4e06537c2b00",
+        "target_url": "https://sec450-incident-api.onrender.com/system",
+        "results": [
+          {
+            "test_id": "index-lists-course-endpoints",
+            "outcome": "pass",
+            "message": "GET /test lists POST /test/setup and GET /test/report"
+          },
+          {
+            "test_id": "setup-creates-session",
+            "outcome": "pass",
+            "message": "POST /test/setup -> 201 echoing the session id"
+          },
+          {
+            "test_id": "setup-reused-id-conflicts",
+            "outcome": "pass",
+            "message": "reusing a session id -> 409 ProtocolErrorBody"
+          },
+          {
+            "test_id": "setup-rejects-bad-body[no-session-id]",
+            "outcome": "pass",
+            "message": "setup body {'setup': {}} -> 400 ProtocolErrorBody"
+          },
+          {
+            "test_id": "setup-rejects-bad-body[empty-session-id]",
+            "outcome": "pass",
+            "message": "setup body {'session_id': '', 'setup': {}} -> 400 ProtocolErrorBody"
+          },
+          {
+            "test_id": "setup-rejects-bad-body[no-setup]",
+            "outcome": "pass",
+            "message": "setup body {'session_id': 'team102-pytest-no-setup'} -> 400 ProtocolErrorBody"
+          },
+          {
+            "test_id": "setup-rejects-bad-body[extra-key]",
+            "outcome": "pass",
+            "message": "setup body {'session_id': 'team102-pytest-extra', 'setup': {}, 'x': 1} -> 400 ProtocolErrorBody"
+          },
+          {
+            "test_id": "report-for-known-session",
+            "outcome": "pass",
+            "message": "GET /test/report -> 200 SystemReport with coverage.code"
+          },
+          {
+            "test_id": "report-unknown-session-404",
+            "outcome": "pass",
+            "message": "report for an unknown session -> 404 ProtocolErrorBody"
+          },
+          {
+            "test_id": "report-without-session-id-400",
+            "outcome": "pass",
+            "message": "report without session_id -> 400 ProtocolErrorBody"
+          },
+          {
+            "test_id": "unknown-session-header-404",
+            "outcome": "pass",
+            "message": "an unknown X-Test-Session-Id -> 404"
+          },
+          {
+            "test_id": "health",
+            "outcome": "pass",
+            "message": "GET /health and GET /api/v1/health -> 200"
+          },
+          {
+            "test_id": "team102-integration-incident-is-isolated",
+            "outcome": "skip",
+            "message": "needs a second course session store; the course allows one session per suite, so the tester opens no other (pytest sec450/pod_tests runs this check)"
+          },
+          {
+            "test_id": "create-returns-incident",
+            "outcome": "pass",
+            "message": "POST /incidents -> 201, input echoed, state RECEIVED"
+          },
+          {
+            "test_id": "create-without-source",
+            "outcome": "pass",
+            "message": "an incident without source -> 201 with source null"
+          },
+          {
+            "test_id": "create-title-at-limit",
+            "outcome": "pass",
+            "message": "a 200-character title -> 201"
+          },
+          {
+            "test_id": "create-rejects-invalid[missing-title]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'title', nothing stored"
+          },
+          {
+            "test_id": "create-rejects-invalid[missing-log]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'log', nothing stored"
+          },
+          {
+            "test_id": "create-rejects-invalid[missing-occurredAt]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'occurredAt', nothing stored"
+          },
+          {
+            "test_id": "create-rejects-invalid[extra-field]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'severity', nothing stored"
+          },
+          {
+            "test_id": "create-rejects-invalid[title-201]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'title', nothing stored"
+          },
+          {
+            "test_id": "create-rejects-invalid[empty-title]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'title', nothing stored"
+          },
+          {
+            "test_id": "create-rejects-invalid[empty-log]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'log', nothing stored"
+          },
+          {
+            "test_id": "create-rejects-invalid[bad-occurredAt]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'occurredAt', nothing stored"
+          },
+          {
+            "test_id": "create-rejects-invalid[source-101]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'source', nothing stored"
+          },
+          {
+            "test_id": "create-non-json-415[text-plain]",
+            "outcome": "pass",
+            "message": "text/plain body -> 415 ErrorResponse"
+          },
+          {
+            "test_id": "create-non-json-415[form]",
+            "outcome": "pass",
+            "message": "application/x-www-form-urlencoded body -> 415 ErrorResponse"
+          },
+          {
+            "test_id": "create-malformed-json-400",
+            "outcome": "fail",
+            "message": "ErrorResponse.field should be a field name or null, got '9' (a parser offset?)"
+          },
+          {
+            "test_id": "get-unknown-id-404",
+            "outcome": "pass",
+            "message": "unknown id -> 404 INCIDENT_NOT_FOUND"
+          },
+          {
+            "test_id": "list-includes-created",
+            "outcome": "pass",
+            "message": "the list (6 incidents) holds the new incident unchanged"
+          },
+          {
+            "test_id": "filter-by-state[RECEIVED]",
+            "outcome": "pass",
+            "message": "?state=RECEIVED returned 7 incidents, all RECEIVED"
+          },
+          {
+            "test_id": "filter-by-state[UNDER_REVIEW]",
+            "outcome": "pass",
+            "message": "?state=UNDER_REVIEW returned 0 incidents, all UNDER_REVIEW"
+          },
+          {
+            "test_id": "filter-by-state[POTENTIALLY_MATERIAL]",
+            "outcome": "pass",
+            "message": "?state=POTENTIALLY_MATERIAL returned 0 incidents, all POTENTIALLY_MATERIAL"
+          },
+          {
+            "test_id": "filter-by-state[NOT_MATERIAL]",
+            "outcome": "pass",
+            "message": "?state=NOT_MATERIAL returned 0 incidents, all NOT_MATERIAL"
+          },
+          {
+            "test_id": "filter-by-state[MATERIAL_CONFIRMED]",
+            "outcome": "pass",
+            "message": "?state=MATERIAL_CONFIRMED returned 0 incidents, all MATERIAL_CONFIRMED"
+          },
+          {
+            "test_id": "filter-by-state[CLOSED]",
+            "outcome": "pass",
+            "message": "?state=CLOSED returned 0 incidents, all CLOSED"
+          },
+          {
+            "test_id": "filter-unknown-state-400[BOGUS]",
+            "outcome": "pass",
+            "message": "?state=BOGUS -> 400 naming 'state'"
+          },
+          {
+            "test_id": "filter-unknown-state-400[received]",
+            "outcome": "pass",
+            "message": "?state=received -> 400 naming 'state'"
+          },
+          {
+            "test_id": "assessment-without-indicators-goes-under-review",
+            "outcome": "pass",
+            "message": "assessment without indicators -> UNDER_REVIEW, stored on the incident"
+          },
+          {
+            "test_id": "assessment-with-indicator-is-potentially-material",
+            "outcome": "pass",
+            "message": "assessment with ransomware -> POTENTIALLY_MATERIAL"
+          },
+          {
+            "test_id": "second-assessment-409",
+            "outcome": "pass",
+            "message": "a second assessment -> 409 INVALID_STATE"
+          },
+          {
+            "test_id": "review-before-assessment-409",
+            "outcome": "pass",
+            "message": "review before assessment -> 409 INVALID_STATE"
+          },
+          {
+            "test_id": "not-material-review",
+            "outcome": "pass",
+            "message": "NOT_MATERIAL review -> NOT_MATERIAL; disclosure then 409"
+          },
+          {
+            "test_id": "disclosure-needs-material-review",
+            "outcome": "pass",
+            "message": "disclosure before a MATERIAL review -> 409 INVALID_STATE"
+          },
+          {
+            "test_id": "full-workflow",
+            "outcome": "pass",
+            "message": "RECEIVED -> POTENTIALLY_MATERIAL -> MATERIAL_CONFIRMED, two-way link, draft disclosure, histories"
+          },
+          {
+            "test_id": "review-rejects-invalid[bad-decision]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'decision'"
+          },
+          {
+            "test_id": "review-rejects-invalid[empty-reviewer]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'reviewer'"
+          },
+          {
+            "test_id": "review-rejects-invalid[no-reviewer]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'reviewer'"
+          },
+          {
+            "test_id": "review-rejects-invalid[extra-field]",
+            "outcome": "pass",
+            "message": "400 INVALID_REQUEST naming 'x'"
+          },
+          {
+            "test_id": "review-non-json-415",
+            "outcome": "pass",
+            "message": "text/plain review -> 415"
+          },
+          {
+            "test_id": "related-validation",
+            "outcome": "pass",
+            "message": "empty related id -> 400, unknown related id -> 404"
+          },
+          {
+            "test_id": "workflow-unknown-incident-404[POST-assessment]",
+            "outcome": "pass",
+            "message": "POST /incidents/<unknown>/assessment -> 404 INCIDENT_NOT_FOUND"
+          },
+          {
+            "test_id": "workflow-unknown-incident-404[POST-review]",
+            "outcome": "pass",
+            "message": "POST /incidents/<unknown>/review -> 404 INCIDENT_NOT_FOUND"
+          },
+          {
+            "test_id": "workflow-unknown-incident-404[POST-related]",
+            "outcome": "pass",
+            "message": "POST /incidents/<unknown>/related -> 404 INCIDENT_NOT_FOUND"
+          },
+          {
+            "test_id": "workflow-unknown-incident-404[POST-disclosure]",
+            "outcome": "pass",
+            "message": "POST /incidents/<unknown>/disclosure -> 404 INCIDENT_NOT_FOUND"
+          },
+          {
+            "test_id": "workflow-unknown-incident-404[GET-reviews]",
+            "outcome": "pass",
+            "message": "GET /incidents/<unknown>/reviews -> 404 INCIDENT_NOT_FOUND"
+          },
+          {
+            "test_id": "workflow-unknown-incident-404[GET-disclosures]",
+            "outcome": "pass",
+            "message": "GET /incidents/<unknown>/disclosures -> 404 INCIDENT_NOT_FOUND"
+          },
+          {
+            "test_id": "finding-incidents-readable-without-authentication",
+            "outcome": "fail",
+            "message": "SECURITY FINDING: GET /api/v1/incidents without credentials returned 200 with 26 incidents. The spec declares no security scheme, so anyone can read, file and review incidents."
+          },
+          {
+            "test_id": "finding-duplicate-submissions-accepted",
+            "outcome": "fail",
+            "message": "SECURITY FINDING / SPEC MISMATCH: an identical second submission returned 201 with a new id (818f4ac8-3920-47a1-bb5f-0a44742b3871 vs 51ba2c73-77a0-4474-8e4f-2ea7245d76ad); the spec's 200 'Existing Team 102 report incident' did not happen. Retries and replays duplicate incidents (production already holds duplicates)."
+          }
+        ],
+        "coverage": {
+          "code": {
+            "covered": null,
+            "total": null,
+            "basis": "No line-coverage instrumentation is configured for this isolated course session"
+          },
+          "component": {
+            "covered": 14,
+            "total": 14,
+            "basis": "operations in Team 105's OpenAPI documents (the incident API at /openapi.json and the course interface at /test/openapi.json, as of 2026-12-11), without POST /api/v1/test/reset, which the tester never calls; counted when the target answered one in this run: GET /test, POST /test/setup, GET /test/report, GET /health, GET /api/v1/health, POST /api/v1/incidents, GET /api/v1/incidents, GET /api/v1/incidents/{incidentId}, POST /api/v1/incidents/{incidentId}/assessment, POST /api/v1/incidents/{incidentId}/review, GET /api/v1/incidents/{incidentId}/reviews, POST /api/v1/incidents/{incidentId}/related, POST /api/v1/incidents/{incidentId}/disclosure, GET /api/v1/incidents/{incidentId}/disclosures"
+          },
+          "system": {
+            "covered": null,
+            "total": null,
+            "basis": "acceptance criteria for the pod's incident API: the pod has not agreed any, so there is nothing to count against. The checks follow Team 105's own OpenAPI contract"
+          }
+        }
+      },
+      "system_report": {
+        "status": 200,
+        "body": {
+          "session_id": "96820f26-7226-432d-8273-4e06537c2b00",
+          "coverage": {
+            "code": {
+              "covered": null,
+              "total": null,
+              "basis": "No line-coverage instrumentation is configured for this isolated course session"
+            }
+          }
+        }
+      },
+      "outcomes": {
+        "pass": 55,
+        "skip": 1,
+        "fail": 3
+      }
+    }
+  }
+}
