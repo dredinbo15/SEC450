@@ -1,6 +1,8 @@
 # Team 105 incident API tests
 
-These tests check the other pod's (Team 105) incident-management API at `https://sec450-incident-api.onrender.com/system` against their own OpenAPI contract (`/system/openapi.json` and `/system/test/openapi.json`). They don't touch our system. There is no database, they import nothing from `sec450` or `tests/`, and neither a plain `pytest` nor CI runs them, because `testpaths` is `["tests"]`. Ruff and mypy check it; bandit skips it, as it skips `tests/`. `.dockerignore` keeps it out of the image.
+These tests check the other pod's (Team 105) incident-management API at `https://sec450-incident-api.onrender.com/system` against their own OpenAPI contract (`/system/openapi.json` and `/system/test/openapi.json`). They don't touch our system and need no database. Neither a plain `pytest` nor CI runs them, because `testpaths` is `["tests"]`. Ruff and mypy check this folder; bandit skips it, as it skips `tests/`. `.dockerignore` keeps it out of the image.
+
+The checks themselves are in [`sec450/pod105/checks.py`](../pod105/checks.py). Each test here runs one of them. Our course tester runs the same checks when it targets Team 105's system, in the one session its setup prepared there, so it skips the isolation test (see [docs/testing-interface.md](../../docs/testing-interface.md#the-incident-api-suite-team-105)). CI checks the tester against a fake of their API (`tests/fake_incident_api.py`), and `test_tester_plan_matches_the_pytest_suite` checks that both run the same checks in the same order.
 
 ## Running
 
@@ -14,7 +16,7 @@ The first request wakes their free-tier host, which can take about a minute. The
 ## Where the requests go
 
 - Every incident request goes to an isolated course session store: `POST /system/test/setup {"session_id": ..., "setup": {}}`, then `X-Test-Session-Id` on every `/system/api/v1/...` call. Session ids start with `team102-pytest-`.
-- A request hook in `conftest.py` refuses three kinds of request before they're sent: anything other than GET outside `/system` (their production store), any `.../test/reset`, and any `/system/api/...` request without the session header. A headerless request would land in whichever session was created most recently, possibly someone else's.
+- A request hook (`request_guard` in `checks.py`, installed by `conftest.py` and by the tester) refuses three kinds of request before they're sent: anything other than GET outside `/system` (their production store), any `.../test/reset`, and any `/system/api/...` request without the session header. A headerless request would land in whichever session was created most recently, possibly someone else's.
 - Production gets exactly one request, a read-only GET, to confirm that an incident created in our session isn't there.
 
 ### Session capacity

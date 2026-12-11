@@ -43,6 +43,8 @@ from starlette.concurrency import run_in_threadpool
 from ..config import Config
 from ..db import connect
 from ..keys import create_key, revoke_key
+from ..pod105 import checks as pod105
+from .report_format import measure_problems
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +57,8 @@ OPENAPI_DIR = Path(__file__).with_name("openapi")
 EVENTS_PATH = "/v1/events"
 INCIDENTS_PATH = "/api/v1/incidents"
 EVENTS_OP = "GET /v1/events"
+# Base path of the pod's isolated course session stores; their production API is the bare host.
+INCIDENT_SYSTEM_PATH = "/system"
 # The operations of our interface (README REQ-05, REQ-09 and this module) the suite can exercise.
 OPERATIONS = ("GET /health", EVENTS_OP, "GET /v1/clusters", "GET /v1/reports",
               "GET /v1/reports/{id}", "GET /v1/integrity", "POST /test/setup", "GET /test/report")
@@ -101,6 +105,7 @@ class TesterSession:
     is_self: bool
     state: str = "ready"            # ready -> running -> done (finished or aborted)
     report: dict[str, Any] | None = None
+    setup_response: httpx.Response | None = None   # the target's answer that confirmed this session
 
 
 @dataclass
@@ -239,12 +244,14 @@ class Suite:
             headers["Authorization"] = f"Bearer {self.key}"
         elif auth not in (None, "key"):
             headers["Authorization"] = auth
-        # Never let one request outlast the suite's budget (the registered tester run limit).
-        timeout = max(1.0, min(REQUEST_TIMEOUT, self.deadline - self.clock()))
-        r = self.http.get(path, params=params, headers=headers, timeout=timeout)
+        r = self.http.get(path, params=params, headers=headers, timeout=self.request_timeout())
         if r.status_code >= 500:
             raise _ServerError(f"GET {path} returned HTTP {r.status_code}: {r.text[:200]}")
         return r
+
+    def request_timeout(self) -> float:
+        """Never let one request outlast the suite's budget (the registered tester run limit)."""
+        return max(1.0, min(REQUEST_TIMEOUT, self.deadline - self.clock()))
 
     @staticmethod
     def ts(dt: datetime) -> str:
@@ -541,9 +548,12 @@ class Suite:
                         f"audit chain intact ({audit.get('entries')} entries)")
 
     # -- report ------------------------------------------------------------------------------
-    def report(self, target_url: str) -> dict[str, Any]:
-        note = f"; the tester aborted ({self.aborted}), so this counts only tests run before it" \
+    def abort_note(self) -> str:
+        return f"; the tester aborted ({self.aborted}), so this counts only tests run before it" \
             if self.aborted else ""
+
+    def report(self, target_url: str) -> dict[str, Any]:
+        note = self.abort_note()
         coverage: dict[str, Any] = {
             "code": self.code_coverage,
             "component": {"covered": len(self.ops), "total": len(self.operations),
@@ -564,6 +574,84 @@ class Suite:
                 "coverage": coverage}
 
 
+class IncidentSuite(Suite):
+    """The pod's incident API (Team 105's system): the checks in sec450/pod105/checks.py, shared with the
+    pytest suite in sec450/pod_tests, run in the course session store the tester's setup prepared on the
+    target. That session id is the X-Test-Session-Id of every API call.
+
+    The course allows one session per suite, so the isolation check, which needs a second store, is a
+    skip. Always a cross-team run, so there is no model coverage.
+    """
+
+    def __init__(self, session_id: str, now: datetime, setup_response: httpx.Response | None,
+                 clock: Callable[[], float] = time.monotonic, budget: float = SUITE_BUDGET) -> None:
+        self.setup_response = setup_response
+        self._pod: pod105.Pod | None = None
+        super().__init__(session_id, False, None, now, clock=clock, budget=budget)
+        self.events_path = INCIDENTS_PATH
+
+    def _plan(self) -> list[Check]:
+        return [Check(planned.test_id, partial(self._incident, planned)) for planned in pod105.plan()]
+
+    @property
+    def pod(self) -> pod105.Pod:
+        if self._pod is None:
+            if self.http is None:
+                raise RuntimeError("no HTTP client for the target")
+            # The same guard as the pytest suite: no write outside /system, no reset, no headerless /api call.
+            hooks = self.http.event_hooks
+            self.http.event_hooks = {**hooks, "request": [*hooks["request"],
+                                                          pod105.request_guard(INCIDENT_SYSTEM_PATH)]}
+            endpoint = partial(pod105.Endpoint, self.http, timeout=self.request_timeout, on_response=self._answered)
+            self._pod = pod105.Pod(
+                system=endpoint(), api=endpoint(prefix="/api/v1", headers={pod105.SESSION_HEADER: self.session_id}),
+                session_id=self.session_id, setup_response=self.setup_response,
+                no_setup_reason="the tester kept no response from the target's setup",
+                no_isolation_reason="needs a second course session store; the course allows one session per "
+                                    "suite, so the tester opens no other (pytest sec450/pod_tests runs this check)")
+        return self._pod
+
+    def _answered(self, r: httpx.Response) -> None:
+        """Component coverage counts an operation once the target answers it; a 5xx is error/system."""
+        path = r.request.url.path.removeprefix(INCIDENT_SYSTEM_PATH)
+        self.ops.add(pod105.operation(r.request.method, path))
+        if r.status_code >= 500:
+            raise _ServerError(f"{r.request.method} {path} returned HTTP {r.status_code}: {r.text[:200]}")
+
+    def _incident(self, planned: pod105.Planned) -> tuple[str, str]:
+        try:
+            return "pass", planned.run(self.pod)
+        except pod105.Skipped as exc:
+            return "skip", str(exc)
+        except pod105.CheckFailed as exc:
+            return "fail", str(exc)
+        except (KeyError, TypeError, IndexError) as exc:
+            # The checks index only into the target's response bodies: an answer of the wrong shape.
+            return "fail", f"the response does not have the shape the spec gives ({type(exc).__name__}: {exc})"
+
+    def report(self, target_url: str) -> dict[str, Any]:
+        note = self.abort_note()
+        system_report = self._pod.system_report if self._pod else None
+        if isinstance(system_report, dict):
+            code = system_report["coverage"]["code"]
+            if not measure_problems("code", code):
+                self.code_coverage = {"covered": code["covered"], "total": code["total"], "basis": code["basis"]}
+        ops = [op for op in pod105.OPERATIONS if op in self.ops]
+        coverage: dict[str, Any] = {
+            "code": self.code_coverage,
+            "component": {"covered": len(ops), "total": len(pod105.OPERATIONS), "basis": (
+                "operations in Team 105's OpenAPI documents (the incident API at /openapi.json and the course "
+                "interface at /test/openapi.json, as of 2026-12-11), without POST /api/v1/test/reset, which the "
+                "tester never calls; counted when the target answered one in this run: "
+                + (", ".join(ops) or "none") + note)},
+            "system": {"covered": None, "total": None, "basis": (
+                "acceptance criteria for the pod's incident API: the pod has not agreed any, so there is nothing "
+                "to count against. The checks follow Team 105's own OpenAPI contract" + note)},
+        }
+        return {"session_id": self.session_id, "target_url": target_url, "results": self.results,
+                "coverage": coverage}
+
+
 def detect_events_path(http: httpx.Client) -> str:
     """The pod's incident API publishes /api/v1/incidents and no /v1/events in its OpenAPI
     document; point the list checks there. Anything else keeps our /v1/events."""
@@ -575,7 +663,10 @@ def detect_events_path(http: httpx.Client) -> str:
     return INCIDENTS_PATH if INCIDENTS_PATH in paths and EVENTS_PATH not in paths else EVENTS_PATH
 
 
-def _new_suite(app: FastAPI, sid: str, session: TesterSession) -> Suite:
+def _new_suite(app: FastAPI, sid: str, session: TesterSession, incidents: bool = False) -> Suite:
+    if incidents:
+        return IncidentSuite(sid, app.state.tester_now(), session.setup_response,
+                             clock=app.state.tester_monotonic, budget=app.state.tester_budget)
     return Suite(sid, session.is_self, app.state.tester_tls_probe if session.is_self else None,
                  app.state.tester_now(), clock=app.state.tester_monotonic, budget=app.state.tester_budget)
 
@@ -594,9 +685,16 @@ def _run_suite(app: FastAPI, cfg: Config, sid: str, session: TesterSession) -> S
             finally:
                 conn.close()
         with app.state.tester_client_factory(session.target_url, session.is_self) as http:
-            suite.http = http
             if not session.is_self:
-                suite.events_path = detect_events_path(http)
+                events_path = detect_events_path(http)
+                if events_path == INCIDENTS_PATH and urlsplit(session.target_url).path == INCIDENT_SYSTEM_PATH:
+                    # The pod's incident API, at its isolated course stores: its own checks replace the
+                    # plan before any test runs, on the same time budget.
+                    deadline = suite.deadline
+                    suite = _new_suite(app, sid, session, incidents=True)
+                    suite.deadline = deadline
+                suite.events_path = events_path
+            suite.http = http
             suite.run()
     except Exception as exc:
         log.exception("tester run %s aborted", sid)
@@ -711,7 +809,7 @@ def install(app: FastAPI, cfg: Config) -> None:
             log.exception("tester setup failed")
             return problem(500, f"tester setup failed: {type(exc).__name__}", "tester")
         with reg.lock:
-            reg.tester[sid] = TesterSession(target, is_self)
+            reg.tester[sid] = TesterSession(target, is_self, setup_response=r)
             reg.trim_tester()
         return JSONResponse({"session_id": sid}, status_code=201)
 

@@ -4,11 +4,13 @@ test_grader_flow_against_own_system replays the course's grading sequence (teste
 target, run, stored report, system report) and applies the interface's format rules
 (sec450/api/report_format.py, also used by sec450.crosscheck).
 """
+import subprocess
+import sys
 from datetime import timedelta
+from pathlib import Path
 
 import httpx
 import pytest
-from fastapi import Body, FastAPI
 from fastapi.testclient import TestClient
 
 from sec450.api import testing
@@ -16,13 +18,16 @@ from sec450.api.app import create_app
 from sec450.api.report_format import report_problems
 from sec450.keys import create_key
 from sec450.mock_llm import MockLLMClient
+from sec450.pod105 import checks as pod105
 from sec450.timeutil import iso
 
 from .conftest import insert_events
+from .fake_incident_api import FakeIncidentApi
 from .test_thin_slice import _run_pipeline
 
 SOURCES = {"tester", "system", "communication", "unknown"}
 TARGET = "http://testserver"     # TestClient's own host, so the tester treats it as this deployment
+POD_TARGET = "https://pod-incidents.example/system"   # Team 105's registered form, served by FakeIncidentApi
 
 
 @pytest.fixture
@@ -161,42 +166,134 @@ def test_external_target_without_key_skips_key_checks(app, client):
     assert outcomes["tls-versions"] == "skip"
 
 
-def fake_incident_api() -> FastAPI:
-    """The pod's incident API, as far as the suite sees it: the course interface under /system,
-    no authentication, and an OpenAPI document listing /api/v1/incidents."""
-    pod = FastAPI()
-
-    @pod.get("/health")
-    def health() -> dict:
-        return {"status": "ok"}
-
-    @pod.post("/test/setup", status_code=201)
-    def setup(body: dict = Body()) -> dict:
-        return {"session_id": body["session_id"]}
-
-    @pod.get("/test/report")
-    def report(session_id: str) -> dict:
-        return {"session_id": session_id, "coverage": {"code": {"covered": None, "total": None,
-                                                                "basis": "not instrumented"}}}
-
-    @pod.get("/api/v1/incidents")
-    def incidents() -> list:
-        return []
-
-    host = FastAPI()
-    host.mount("/system", pod)
-    return host
-
-
-def test_incident_api_target_checks_the_incident_list(app, client):
-    """A target whose OpenAPI document has /api/v1/incidents and no /v1/events gets the list
-    checks on /api/v1/incidents; its open endpoint fails the 401 checks."""
+def incident_target(app, fake=None):
+    """Point the tester at a fake of Team 105's incident API (tests/fake_incident_api.py)."""
+    fake = fake or FakeIncidentApi()
     app.state.tester_target_guard = lambda target: None
-    target = "https://pod-incidents.example/system"
-    pod = fake_incident_api()
-    app.state.tester_client_factory = lambda t, is_self: TestClient(pod, base_url=t)
+    app.state.tester_client_factory = lambda target, is_self: httpx.Client(
+        base_url=target, transport=httpx.MockTransport(fake))
+    return fake
+
+
+def run_target(client, target=POD_TARGET):
     sid = client.post("/tester/test/setup", json={"target_url": target}).json()["session_id"]
-    report = client.post("/tester/test/run", json={"session_id": sid}).json()
+    return sid, client.post("/tester/test/run", json={"session_id": sid})
+
+
+def test_incident_api_target_runs_the_pod_checks(app, client):
+    """Team 105's system gets the checks of sec450/pod_tests, in the session the tester's setup prepared."""
+    fake = incident_target(app)
+    sid, run = run_target(client)
+    assert run.status_code == 200, run.text
+    report = run.json()
+    assert report_problems(report, sid, POD_TARGET, same_team=False) == []
+    assert [r["test_id"] for r in report["results"]] == [p.test_id for p in pod105.plan()]
+    assert len(report["results"]) == 59
+    by_outcome = {}
+    for row in report["results"]:
+        by_outcome.setdefault(row["outcome"], set()).add(row["test_id"])
+    # The fake has their three known weaknesses; the isolation check needs a second session.
+    assert by_outcome["fail"] == {"create-malformed-json-400", "finding-incidents-readable-without-authentication",
+                                  "finding-duplicate-submissions-accepted"}, report["results"]
+    assert by_outcome["skip"] == {"team102-integration-incident-is-isolated"}
+    assert set(by_outcome) == {"pass", "fail", "skip"}
+    isolation = next(r for r in report["results"] if r["test_id"] == "team102-integration-incident-is-isolated")
+    assert "one session per suite" in isolation["message"]
+    malformed = next(r for r in report["results"] if r["test_id"] == "create-malformed-json-400")
+    assert "'9'" in malformed["message"]
+
+    coverage = report["coverage"]
+    assert "model" not in coverage
+    assert (coverage["component"]["covered"], coverage["component"]["total"]) == (14, 14)
+    assert "POST /api/v1/test/reset" in coverage["component"]["basis"]
+    assert (coverage["system"]["covered"], coverage["system"]["total"]) == (None, None)
+    assert "not agreed" in coverage["system"]["basis"]
+    assert (coverage["code"]["covered"], coverage["code"]["total"]) == (412, 530)   # from their system report
+    assert list(fake.sessions) == [sid]          # one course session, the tester's own
+
+
+def test_incident_checks_stay_in_the_tester_session(app, client):
+    """No reset, no write outside /system, and every API call names the tester's session (one check names
+    a session nobody prepared, and expects a 404)."""
+    fake = incident_target(app)
+    sid, run = run_target(client)
+    assert run.status_code == 200
+    paths = [(r.method, r.url.path) for r in fake.requests]
+    assert all(path.startswith("/system/") for _, path in paths), paths
+    assert not any(path.endswith("/test/reset") for _, path in paths)
+    sessions = [r.headers.get(pod105.SESSION_HEADER) for r in fake.requests
+                if r.url.path.startswith("/system/api/") and r.url.path != "/system/api/v1/health"]
+    assert None not in sessions
+    others = [s for s in sessions if s != sid]
+    assert len(others) == 1 and others[0].startswith("team102-")
+    # The tester's setup, then the reused-id check and the four bad bodies, all refused.
+    assert paths.count(("POST", "/system/test/setup")) == 6 and list(fake.sessions) == [sid]
+
+
+@pytest.mark.parametrize("fault,test_id,source", [
+    ({"POST /api/v1/incidents": 503}, "create-returns-incident", "system"),
+    ("timeout", "assessment-without-indicators-goes-under-review", "communication"),
+])
+def test_incident_target_errors_have_the_right_source(app, client, fault, test_id, source):
+    """5xx -> error/system, a timeout -> error/communication; the other checks still run."""
+    fake = FakeIncidentApi(faults=fault if isinstance(fault, dict) else None)
+    if fault == "timeout":
+        real = fake
+
+        def fake(request):
+            if request.url.path.endswith("/assessment"):
+                raise httpx.ReadTimeout("slow", request=request)
+            return real(request)
+    incident_target(app, fake)
+    sid, run = run_target(client)
+    assert run.status_code == 200
+    report = run.json()
+    assert report_problems(report, sid, POD_TARGET, same_team=False) == []
+    rows = {r["test_id"]: r for r in report["results"]}
+    assert (rows[test_id]["outcome"], rows[test_id]["source"]) == ("error", source)
+    assert rows["get-unknown-id-404"]["outcome"] == "pass"
+
+
+def test_incident_suite_keeps_the_time_budget(app, client):
+    incident_target(app)
+    ticks = iter(range(0, 100_000, 5))
+    app.state.tester_monotonic = lambda: float(next(ticks))
+    app.state.tester_budget = 100.0
+    sid, run = run_target(client)
+    report = run.json()
+    assert report_problems(report, sid, POD_TARGET, same_team=False) == []
+    assert len(report["results"]) == 59
+    skipped = [r for r in report["results"] if "time budget" in r["message"]]
+    assert skipped and report["results"][-1] == skipped[-1]
+
+
+def test_incident_suite_abort_keeps_every_planned_test(app, client, monkeypatch):
+    incident_target(app)
+    real, calls = testing.Suite.execute, []
+
+    def execute(self, check):
+        calls.append(check.test_id)
+        if len(calls) > 5:
+            raise RuntimeError("tester crashed")
+        return real(self, check)
+
+    monkeypatch.setattr(testing.Suite, "execute", execute)
+    sid, run = run_target(client)
+    assert run.status_code == 500 and run.json()["source"] == "tester"
+    report = client.get("/tester/test/report", params={"session_id": sid}).json()
+    assert report_problems(report, sid, POD_TARGET, same_team=False) == []
+    assert [r["test_id"] for r in report["results"]] == [p.test_id for p in pod105.plan()]
+    assert (report["results"][5]["outcome"], report["results"][5]["source"]) == ("error", "tester")
+    assert "aborted" in report["coverage"]["component"]["basis"]
+
+
+def test_incident_api_outside_system_gets_the_read_only_checks(app, client):
+    """Writes go only to the pod's isolated stores under /system. An incident API published at another
+    path gets the generic, read-only checks, with the list checks on /api/v1/incidents."""
+    incident_target(app, FakeIncidentApi(base=""))
+    target = "https://pod-incidents.example"
+    sid, run = run_target(client, target)
+    report = run.json()
     assert report_problems(report, sid, target) == []
     results = {r["test_id"]: r for r in report["results"]}
     assert results["health"]["outcome"] == "pass"
@@ -204,6 +301,33 @@ def test_incident_api_target_checks_the_incident_list(app, client):
         assert results[test_id]["outcome"] == "fail"
         assert results[test_id]["message"] == "GET /api/v1/incidents: expected HTTP 401, got 200"
     assert "GET /api/v1/incidents" in report["coverage"]["component"]["basis"]
+
+
+def test_request_guard_refuses_unsafe_requests():
+    guard = pod105.request_guard("/system")
+    header = {pod105.SESSION_HEADER: "s"}
+    for method, url, headers in [("POST", "https://t/api/v1/incidents", header),      # production write
+                                 ("POST", "https://t/system/api/v1/test/reset", header),
+                                 ("GET", "https://t/system/api/v1/incidents", {})]:   # no session header
+        with pytest.raises(RuntimeError):
+            guard(httpx.Request(method, url, headers=headers))
+    guard(httpx.Request("GET", "https://t/api/v1/incidents/x"))                       # production read
+    guard(httpx.Request("POST", "https://t/system/api/v1/incidents", headers=header))
+
+
+def test_tester_plan_matches_the_pytest_suite():
+    """The tester's incident plan and sec450/pod_tests run the same checks in the same order."""
+    out = subprocess.run([sys.executable, "-m", "pytest", "sec450/pod_tests", "--collect-only", "-q",
+                          "-p", "no:cacheprovider"], capture_output=True, text=True,
+                         cwd=Path(__file__).parents[1], check=True).stdout
+    collected = [line.split("::", 1)[1] for line in out.splitlines() if "::" in line]
+    assert len(collected) == 59
+    tester = [p.test_id for p in pod105.plan()]
+    assert [c.split("[")[0].removeprefix("test_").replace("_", "-") for c in collected] == \
+        [t.split("[")[0] for t in tester]
+    # Parameter ids match too, except the workflow ones, which pytest names after the values.
+    assert [c.split("[", 1)[1] for c in collected if "[" in c and "unknown_incident_404" not in c] == \
+        [t.split("[", 1)[1] for t in tester if "[" in t and "unknown-incident-404" not in t]
 
 
 def test_target_setup_failure_is_forwarded(app, client):

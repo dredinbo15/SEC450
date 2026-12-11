@@ -142,7 +142,7 @@ mypy sec450
 bandit -c pyproject.toml -r sec450 docker
 ```
 
-The other pod's incident API has its own suite in [sec450/pod_tests/](sec450/pod_tests/README.md). It runs against their live host in isolated course sessions with `pytest sec450/pod_tests`, and neither plain `pytest` nor CI runs it.
+The other pod's incident API has its own suite in [sec450/pod_tests/](sec450/pod_tests/README.md). It runs against their live host in isolated course sessions with `pytest sec450/pod_tests`, and neither plain `pytest` nor CI runs it. Its checks live in `sec450/pod105/checks.py`, and the course tester runs them too when it targets their system ([docs/testing-interface.md](docs/testing-interface.md#the-incident-api-suite-team-105)).
 
 Test hooks: `sec450/mock_llm.py` (mock LLM: ok, timeout, http_error, bad_json, missing_field), `FixedClock` in `sec450/timeutil.py` (injectable clock), and `tests/fixtures/logs/` (fixture log files). `tests/scenarios.py` generates seeded attack and baseline traffic for AC-07 and AC-28. Add `-s` to print the latency, performance and accuracy numbers.
 

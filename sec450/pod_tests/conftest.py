@@ -1,7 +1,8 @@
-"""Fixtures for the Team 105 incident API suite. Standalone: no database, no imports from our system or tests/.
+"""Fixtures for the Team 105 incident API suite. No database and no imports from tests/; the checks
+themselves are in sec450/pod105/checks.py.
 
 Every write goes to an isolated course session store under /system. A request hook refuses anything else
-before it leaves the machine (see _guard), so a mistake in a test can't touch their production store.
+before it leaves the machine (checks.request_guard), so a mistake in a check can't touch their production store.
 """
 from __future__ import annotations
 
@@ -15,6 +16,8 @@ from urllib.parse import urlsplit
 import httpx
 import pytest
 
+from sec450.pod105 import checks
+
 BASE_URL = os.environ.get("POD105_BASE_URL", "https://sec450-incident-api.onrender.com/system").rstrip("/")
 # Their production API, the same host without /system. Only read-only GETs go there (isolation check).
 PRODUCTION_URL = os.environ.get("POD105_PRODUCTION_URL", BASE_URL.removesuffix("/system"))
@@ -22,7 +25,7 @@ PRODUCTION_URL = os.environ.get("POD105_PRODUCTION_URL", BASE_URL.removesuffix("
 TIMEOUT = float(os.environ.get("POD105_TIMEOUT", "90"))
 WAKE_DEADLINE = float(os.environ.get("POD105_WAKE_SECONDS", "180"))
 
-SESSION_HEADER = "X-Test-Session-Id"
+SESSION_HEADER = checks.SESSION_HEADER
 MAX_SESSIONS = 2   # the shared store + one for the isolation test; see open_session
 # Reuse a store prepared earlier (sessions are kept) instead of opening a new one for the shared store.
 REUSE_SESSION_ID = os.environ.get("POD105_SESSION_ID", "")
@@ -33,20 +36,9 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "finding: a security finding; fails while the weakness is present")
 
 
-def _guard(request: httpx.Request) -> None:
-    """Refuse requests that could change their production store or land in another team's session."""
-    path = request.url.path
-    if path.rstrip("/").endswith("/test/reset"):
-        raise RuntimeError(f"refusing {request.method} {path}: the suite never resets a store")
-    if not path.startswith(SYSTEM_PATH + "/") and request.method != "GET":
-        raise RuntimeError(f"refusing {request.method} {request.url}: only GETs may go outside {SYSTEM_PATH}")
-    if path.startswith(SYSTEM_PATH + "/api/") and SESSION_HEADER not in request.headers:
-        # Headerless /system requests go to whichever session was created last, possibly someone else's.
-        raise RuntimeError(f"refusing {request.method} {path} without {SESSION_HEADER}")
-
-
 def _client(base_url: str, headers: dict[str, str] | None = None) -> httpx.Client:
-    return httpx.Client(base_url=base_url, headers=headers, timeout=TIMEOUT, event_hooks={"request": [_guard]})
+    return httpx.Client(base_url=base_url, headers=headers, timeout=TIMEOUT,
+                        event_hooks={"request": [checks.request_guard(SYSTEM_PATH)]})
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -76,7 +68,7 @@ def system() -> Iterator[httpx.Client]:
 
 @pytest.fixture(scope="session")
 def production() -> Iterator[httpx.Client]:
-    """Their production API. _guard lets only GETs through."""
+    """Their production API. The request guard lets only GETs through."""
     with _client(PRODUCTION_URL) as c:
         yield c
 
@@ -135,6 +127,12 @@ def store(system: httpx.Client, open_session: Callable[[], PodSession]) -> Itera
 
 
 @pytest.fixture
-def api(store: PodSession) -> httpx.Client:
-    """A client for the shared, isolated session store."""
-    return store.client
+def pod(system: httpx.Client, store: PodSession, open_session: Callable[[], PodSession],
+        production: httpx.Client) -> checks.Pod:
+    """What a check works with: the course interface, the shared store, and for the isolation test a
+    second fresh store and read-only access to production."""
+    return checks.Pod(
+        system=checks.Endpoint(system), api=checks.Endpoint(store.client), session_id=store.id,
+        setup_response=store.setup_response,
+        no_setup_reason="POD105_SESSION_ID reuses a store; no session was prepared in this run",
+        open_session=lambda: checks.Endpoint(open_session().client), production=checks.Endpoint(production))

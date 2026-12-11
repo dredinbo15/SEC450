@@ -58,6 +58,7 @@ Every error from a `/test` endpoint is JSON `{"message": "...", "source": "teste
   - Targets must be public `https://` hosts; internal and private addresses are refused with `400`.
 - **`POST /test/run`** with `{"session_id": ...}`
   - Runs the suite once and returns the complete report with `200`, including failed tests and system errors.
+  - Which suite runs depends on the target. Our system and any target that publishes `/v1/events` get [the SEC450 suite](#the-suite). A target at a `/system` base URL whose `GET /openapi.json` lists `/api/v1/incidents` and not `/v1/events` is the pod's incident API (Team 105) and gets [the incident-API suite](#the-incident-api-suite-team-105). The tester reads that document at the start of the run, and the plan is fixed before the first test.
   - The whole run fits in a 100 s budget, under the registered 120 s limit. Each target request gets at most 20 s and never more than what is left of the budget. A test that would start after the budget runs out is reported as `skip`.
   - If the tester aborts, it returns `500` with source `tester` and stores what it has (see below). A second run gets `409`; an unknown ID gets `404`.
 - **`GET /test/report?session_id=...`**
@@ -123,6 +124,29 @@ Unavailable measures have `null` counts and a `basis` saying why; never zero.
 
 When a requirement or this mapping changes, update the table, the `reqs` of the affected checks in `Suite._plan`, and `DESIGN_VERSION`.
 
+### The incident-API suite (Team 105)
+
+When the target is Team 105's system (`https://sec450-incident-api.onrender.com/system`), the tester runs the same 59 checks as our pytest suite for their API, `sec450/pod_tests`. Both run the code in [`sec450/pod105/checks.py`](../sec450/pod105/checks.py), so the two can't drift apart (`test_tester_plan_matches_the_pytest_suite` compares them). The checks follow Team 105's own OpenAPI contract (`/openapi.json` and `/test/openapi.json`) and are listed in the [pod_tests README](../sec450/pod_tests/README.md#what-it-checks). Test IDs are the pytest names without `test_`, in kebab case, with the parameter in brackets, for example `create-rejects-invalid[missing-title]`.
+
+**Where the requests go**
+- Everything runs in the course session store that tester setup prepared on their `/system/test/setup`. That session ID is the `X-Test-Session-Id` of every `/api/v1` call.
+- **One session per suite.** The tester opens no other session. `team102-integration-incident-is-isolated` needs a second, fresh store (and a read of their production API), so it is a `skip` that says so; `pytest sec450/pod_tests` still runs it. Three checks send a session ID that should be refused: a reused one (`409`) and two that are never set up (`404`).
+- The pytest suite's request guard is on: nothing other than a GET outside `/system`, no `.../test/reset`, and no `/system/api/...` request without the session header. Writes go only to their isolated stores, so an incident API at any base URL other than `/system` gets the read-only SEC450 suite instead.
+
+**Outcomes**
+- `fail` when the answer differs from their contract, with the difference in the message. A response of the wrong shape (a missing key, say) is a `fail` too.
+- `error` with source `system` for a 5xx, `communication` for a timeout or a failed connection, `tester` for a tester bug or a refused request.
+- Same 100 s budget, and the same 20 s limit on each request, capped by what is left of the budget. Their free-tier host can take about a minute to wake from idle, but tester setup has already woken it before the run starts. If it sleeps anyway, the affected requests time out as `error`/`communication`, and checks that would start after the budget runs out are `skip`.
+
+**Coverage**
+
+| Measure | Covered / total | Basis |
+|---|---|---|
+| `code` | copied from their `/test/report` (`report-for-known-session`) | they measure it |
+| `component` | Team 105's operations answered in this run, out of the 14 in their two OpenAPI documents (as of 2026-12-11). `POST /api/v1/test/reset` is left out because the tester never calls it. | the basis lists the operations answered |
+| `system` | `null` / `null` | the pod has not agreed acceptance criteria for the incident API, so there is nothing to count against |
+| `model` | omitted | always a cross-team run |
+
 ## Check it like the graders do
 
 ```sh
@@ -168,7 +192,7 @@ The findings sent to Team 105 on 2026-12-04 are in [crosscheck/team105-findings.
 
 ### Team 105 incident-API suite
 
-`pytest sec450/pod_tests -rA` ([README](../sec450/pod_tests/README.md)) checks Team 105's API against their own OpenAPI contract, in their isolated test sessions. Run on 2026-12-04 at 01:31 UTC: **56 passed, 3 failed** ([full output](crosscheck/pod-tests-105-2026-12-04.txt)).
+`pytest sec450/pod_tests -rA` ([README](../sec450/pod_tests/README.md)) checks Team 105's API against their own OpenAPI contract, in their isolated test sessions. Since 2026-12-11 our tester runs the same checks when it targets their system ([the incident-API suite](#the-incident-api-suite-team-105)). Run on 2026-12-04 at 01:31 UTC: **56 passed, 3 failed** ([full output](crosscheck/pod-tests-105-2026-12-04.txt)).
 
 | Failed test | Problem for Team 105 |
 |---|---|
