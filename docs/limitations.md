@@ -1,6 +1,6 @@
 # Known limitations
 
-Known limitations of the SEC450 system as of 2026-12-04, after the move to PostgreSQL and the backup, retention and rate-limit changes. Each item names the design decision (DD) it comes from, if any, and says whether it's a deliberate trade-off or a gap still open.
+Known limitations of the SEC450 system as of 2026-12-11, after the move to PostgreSQL, the backup, retention and rate-limit changes, and the tester's suite for the pod's incident API. Each item names the design decision (DD) it comes from, if any, and says whether it's a deliberate trade-off or a gap still open.
 
 ## Detection
 
@@ -52,18 +52,19 @@ Known limitations of the SEC450 system as of 2026-12-04, after the move to Postg
 28. **The live lab can't be scored per attack.** `traffic-gen` sends everything from one address and runs about 3 attacks an hour.
 29. **Running the tests needs PostgreSQL.** `pytest` creates a database per test on the server named by `SEC450_TEST_DATABASE_URL` (default `127.0.0.1:55432`). CI provides one as a service container.
 30. **One live check can still skip.** The tester's `filter-source-ip` looks for a client IP among the latest 1,000 events. After about an hour of only sshd healthcheck lines, it skips.
-31. **Manual criteria are still open.** AC-08, AC-12, AC-16 and AC-29 are pending, plus the sign-offs for AC-20, AC-24, AC-27, AC-28 and AC-30 ([acceptance.md](acceptance.md)).
+31. **Two manual criteria are still open.** AC-12 (AI usefulness) needs two raters, and AC-16 (report readability) needs a teammate who didn't write the report code. Their sheets are ready. Every other criterion passes, including AC-08 (demonstrated 2026-12-04), AC-29 (2026-12-07) and the sign-offs for AC-20, AC-24, AC-27, AC-28 and AC-30 ([acceptance.md](acceptance.md)).
 
 ## Integrations and operations
 
 32. **The incident API is paused (DD-18).** `incidents.enabled` stays false until the pod API's host firewall stops returning 403 for incidents with attack strings. Report 441 (R3) is recorded as rejected.
 33. **Forwarded incidents are readable by anyone.** Since 2026-12-04 the forwarder masks credentials in the log lines it sends, as `/v1/logs` does. The rest of each line (client IPs, usernames, paths, attack strings) still goes to the pod's API, which anyone can read (item 34).
-34. **The pod's incident API has flaws of its own.** These were found on 2026-11-01 with read-only checks:
+34. **The pod's incident API has flaws of its own.** We found these between 2026-10-18 and 2026-12-04 and sent them to Team 105 on 2026-12-04 ([findings](crosscheck/team105-findings.md)). The first three still failed in our tester's run on 2026-12-11 ([record](crosscheck/crosscheck-102-to-105-2026-12-11.json)):
     - It has no authentication: anyone can read every incident, including our log lines.
-    - Anyone can call its reset endpoint, `POST /api/v1/test/reset`.
-    - It has no course `/test/setup` interface, so our tester can't run against it.
-    - It has no protection against duplicates. Two incidents share the source `sec450 R1 report 1`.
-    - Its host firewall returns an undocumented HTML 403 for incidents with attack strings.
-35. **SIEM push is off by default (DD-17).** When it's on, delivery is at-least-once, so Wazuh can receive duplicates.
+    - It doesn't deduplicate: an identical resubmission creates a second incident, though its spec says it returns the existing one. Production holds duplicates, such as two incidents with the source `sec450 R1 report 1`.
+    - Malformed JSON gets an `ErrorResponse.field` of `'9'`, a parser position, not a field name.
+    - Anyone can call its reset endpoint, `POST /api/v1/test/reset`. We never call it.
+    - Its host firewall returns an undocumented HTML 403 for incidents with attack strings (item 32).
+    - Its course sessions can't be deleted, and their capacity ran out from 2026-11-22 to 2026-12-04. So our tester opens one session per run, and its isolation check, which needs a second session, is a skip; `pytest sec450/pod_tests` still runs it.
+35. **No SIEM (DD-17).** SIEM push is off by default, and the live deployment turned it off on 2026-12-11 because Wazuh isn't used, so reports reach no SIEM. If it's turned on, delivery is at-least-once, so Wazuh can receive duplicates.
 36. **Some settings must be synced by hand.** A few Compose and lab values have to match `config.yaml`: the api's port 8443, the proxy IP, and the lab hostnames and timezones. They're listed under AC-30 in [acceptance.md](acceptance.md). `POSTGRES_PASSWORD` now lives in `.env`.
 37. **Single host overall.** Rebuilding the API or collector takes the public API down briefly: about 10 s for an API-only rebuild, and about 1.5 minutes for the Postgres cutover. Public access depends on Cloudflare.
