@@ -1,0 +1,287 @@
+{
+  "date": "2026-12-12T17:47:55+00:00",
+  "tester": "https://sec450-incident-api.onrender.com/tester",
+  "target": "https://sec450-incident-api.onrender.com/system",
+  "problems": [],
+  "setup": {
+    "status": 201,
+    "body": {
+      "session_id": "aa2c5df6-08cb-41af-8f18-afdaad4e0376"
+    }
+  },
+  "session_id": "aa2c5df6-08cb-41af-8f18-afdaad4e0376",
+  "run": {
+    "status": 200
+  },
+  "report": {
+    "session_id": "aa2c5df6-08cb-41af-8f18-afdaad4e0376",
+    "target_url": "https://sec450-incident-api.onrender.com/system",
+    "results": [
+      {
+        "test_id": "health.ok",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "list.read-only",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "list.invalid-state",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "get.unknown",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "reset.isolated",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "reset.shared-fixture-restoration",
+        "outcome": "skip",
+        "message": "Shared versioned fixtures and restoration expectations have not been supplied."
+      },
+      {
+        "test_id": "create.primary",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "create.routine",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "create.missing-log",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "create.wrong-media",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "regression.create-null-source",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "regression.create-naive-timestamp",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "get.primary-stored",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "list.received-filter",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "review.received-conflict",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "disclosure.received-conflict",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "assessment.unknown",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "review.unknown",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "related.unknown",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "disclosure.unknown",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "regression.review-lookup-before-validation",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "regression.related-lookup-before-validation",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "assessment.primary-advisory",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "get.primary-advisory-state",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "assessment.repeat-conflict",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "assessment.routine-advisory",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "get.routine-advisory-state",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "review.invalid-decision",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "regression.review-null-rationale",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "review.primary-material",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "review.material-downgrade-conflict",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "review.material-repeat-conflict",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "review.routine-not-material",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "disclosure.not-material-conflict",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "review.routine-escalation",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "related.self-conflict",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "related.missing-field",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "related.other-unknown",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "regression.related-extension",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "related.duplicate-conflict",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "get.related-symmetry",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "disclosure.nonfinal-draft",
+        "outcome": "pass",
+        "message": "Expected status, response schema, and case behavior passed."
+      },
+      {
+        "test_id": "plan.shared-classification-labels",
+        "outcome": "skip",
+        "message": "Pod-approved positive and negative assessment fixtures remain unavailable; synthetic advisory checks do not establish shared classification conformance."
+      },
+      {
+        "test_id": "plan.closed-state",
+        "outcome": "skip",
+        "message": "The common contract has no operation that reaches CLOSED; closed-state transitions were not exercised."
+      },
+      {
+        "test_id": "plan.server-failure-responses",
+        "outcome": "skip",
+        "message": "Unexpected application 500 and health 503 responses are not induced by this black-box suite."
+      },
+      {
+        "test_id": "plan.disclosure-quality",
+        "outcome": "skip",
+        "message": "Disclosure content and legal adequacy require human review; the automated case checks a non-final draft response only."
+      }
+    ],
+    "coverage": {
+      "code": {
+        "covered": 225,
+        "total": 1106,
+        "basis": "Unique executed Python statements during this isolated session's requests; full statement inventory of the 12 course implementation modules listed in docs/measured-coverage.md; startup, setup and other sessions are not credited. Worker threads created before instrumentation may be undercounted."
+      },
+      "component": {
+        "covered": 7,
+        "total": 7,
+        "basis": "Functional components of the nine-operation course API; all mapped successful operation checks required per component; excludes product-only authentication, dashboard and importer."
+      },
+      "system": {
+        "covered": 23,
+        "total": 32,
+        "basis": "Distinct method/path/status combinations in contracts/phase2-v1.0.0.openapi.json with passing schema and behavioral cases; untested declared errors remain in denominator."
+      },
+      "model": {
+        "covered": 7,
+        "total": 9,
+        "basis": "Incident-state model transition coverage from passing mapped behavioral checks; all nine edges in docs/models/incident-state.mmd; CLOSED has no incoming transition in that model."
+      }
+    }
+  },
+  "system_report": {
+    "status": 200,
+    "body": {
+      "session_id": "aa2c5df6-08cb-41af-8f18-afdaad4e0376",
+      "coverage": {
+        "code": {
+          "covered": 225,
+          "total": 1106,
+          "basis": "Unique executed Python statements during this isolated session's requests; full statement inventory of the 12 course implementation modules listed in docs/measured-coverage.md; startup, setup and other sessions are not credited. Worker threads created before instrumentation may be undercounted."
+        }
+      }
+    }
+  }
+}

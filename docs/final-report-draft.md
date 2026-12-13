@@ -7,9 +7,9 @@ Draft written 2026-12-12 from the repository at `43a8a88` (deployed code `b676c9
 ## Q1.1 Complete-system summary
 
 **Team members, date, identifiers, regulation, system, repository**
-- Team members: **[TODO: full names and Purdue usernames]**. Repository authors: dredinbo15, Brandon Baker (BrandonBaker209), Stephen Corya.
+- Team members: Brandon Baker, David Redinbo, Kyle Kirkwood, Stephen Corya (Phase 1 report). **[TODO: usernames]**
 - Date: 2026-12-12. Team 102, Pod C (pod partner: Team 105, incident-management API).
-- Assigned regulation: **[TODO: confirm the regulation assigned in Phase 1; see Q8.1 for the assumption used here]**.
+- Assigned regulation: SEC Cybersecurity Disclosure Rules (Release No. 33-11216): Form 8-K Item 1.05 (17 CFR 249.308) and Regulation S-K Item 106 (17 CFR 229.106), as established in Phase 1.
 - System name: SEC450 log analysis and incident reporting system.
 - Repository: https://github.com/dredinbo15/SEC450 (branch `main`).
 
@@ -29,7 +29,7 @@ Draft written 2026-12-12 from the repository at `43a8a88` (deployed code `b676c9
 | REQ-03 Four configurable rules, flagged within 5 min | Delivered | `sec450/detection.py`, `config.yaml` `detection:` | AC-06, AC-07 (max 59 s), AC-08 (demonstrated 2026-12-04), AC-28 |
 | REQ-04 Redacted clusters to the LLM, advisory, fallback "unavailable" | Delivered | `sec450/triage.py`, `sec450/redact.py` | AC-09, AC-10, AC-11 (CI). AC-12 usefulness rating pending (non-blocking). |
 | REQ-05 HTTPS query endpoint with filters; 400 on bad input | Delivered | `sec450/api/app.py`, `sec450/api/query.py` | AC-13, AC-14 (CI); tester self-run 30/30 |
-| REQ-06 Report within 10 min with all fields | Delivered; readability check pending | `sec450/reports.py` | AC-15 (CI). AC-16 readability inspection pending. |
+| REQ-06 Report within 10 min with all fields | Delivered | `sec450/reports.py` | AC-15 (CI); AC-16 readability 12 of 12 (Stephen Corya, 2026-12-13) |
 | REQ-07 Quarantine, gaps, clock anomalies | Delivered | `sec450/collector.py`, `sec450/worker.py` | AC-17, AC-18, AC-19 (CI) |
 | REQ-08 Immutable raw lines, hash chain, retention | Delivered | `sec450/hashchain.py`, `sec450/verify.py`, `sec450/retention.py`, `sec450/db.py` (update trigger) | AC-20 (signed off), AC-21, AC-22 (CI) |
 | REQ-09 TLS 1.2+, hashed keys, 60/min, 401/429, audit log | Delivered | `sec450/api/app.py`, `sec450/api/audit.py`, `sec450/api/ratelimit.py`, `sec450/keys.py` | AC-23, AC-25, AC-26 (CI); AC-24 (signed off) |
@@ -43,7 +43,7 @@ Beyond the requirements: the dashboard (DD-16) is delivered. SIEM push to Wazuh 
 
 ## Q1.2 Final scope, deviations, and known limitations
 
-**Planned versus delivered scope.** **[TODO: compare with the Phase 2 plan; the plan isn't in the repository.]** Everything in REQ-01 to REQ-12 is delivered, and 28 of 30 acceptance criteria pass. The two open criteria are manual and need teammates (AC-12, AC-16). Compared with the original design, the database moved from SQLite to PostgreSQL (DD-06, 2026-11-18). Three integrations were added: the dashboard, the SIEM push and incident forwarding to the pod. The course tester also runs Team 105's incident-API checks (2026-12-11).
+**Planned versus delivered scope.** **[TODO: compare with the Phase 2 plan; the plan isn't in the repository.]** Everything in REQ-01 to REQ-12 is delivered, and 29 of 30 acceptance criteria pass. The open one, AC-12, is a manual, non-blocking check that needs two raters. Compared with the original design, the database moved from SQLite to PostgreSQL (DD-06, 2026-11-18). Three integrations were added: the dashboard, the SIEM push and incident forwarding to the pod. The course tester also runs Team 105's incident-API checks (2026-12-11).
 
 **Scope changes reported since Phase 2.** **[TODO: list the changes the team reported to course staff.]** Candidates from the repository history: the PostgreSQL migration (DD-06), the analyst dashboard (DD-16), the SIEM push (DD-17) and incident forwarding (DD-18). These are changes, not incomplete work.
 
@@ -52,7 +52,6 @@ Beyond the requirements: the dashboard (DD-16) is delivered. SIEM push to Wazuh 
 | Gap | Affected | User impact | Workaround / remaining work |
 |---|---|---|---|
 | AC-12 AI usefulness not rated | REQ-04 | No evidence that analysts find the AI assessment useful; it stays advisory (DD-01) | Two raters complete [ac12-rating-sheet.md](docs/manual-checks/ac12-rating-sheet.md) |
-| AC-16 report readability not inspected | REQ-06 | Readability claim untested by an independent reader | A teammate who didn't write the report code completes [ac16-answer-sheet.md](docs/manual-checks/ac16-answer-sheet.md) |
 | GeoLite2 files missing in deployment | REQ-02 | Live events have null ASN and country | Download GeoLite2-ASN and -Country (MaxMind licence) into `geoip/`; restart the collector |
 | Incident forwarding paused | DD-18, pod workflow | Our reports don't reach Team 105's incident API automatically | Team 105's host firewall returns 403 for logs with attack strings; resume with `sec450.incidents skip-backlog` once fixed |
 | SIEM push off | DD-17 | No Wazuh alerts | Not used by the team; reports remain available via the API and dashboard |
@@ -117,7 +116,10 @@ All 37 known limitations are in [docs/limitations.md](docs/limitations.md) (upda
   - Backup age (the backup service turns unhealthy after two missed intervals).
   - Collector batch logs ("batch stored: N lines, M quarantined").
 
-**Updates since Phase 5.** **[TODO: confirm the Phase 5 date; assumed 2026-12-04.]**
+**Updates since Phase 5.** The Phase 5 report (after 2026-11-22) still listed AC-08, the AC-20/AC-24 sign-offs and AC-29 as open. Since then:
+- `5c61472`, `b137f72` (2026-12-03/04): AC-08 demonstrated; AC-20, AC-24, AC-27, AC-28, AC-30 signed off; AC-12 and AC-16 materials added.
+- `552e65a`: scheduled backups, rate limiting of keyless requests, pruning of audit entries, gaps and clusters.
+- `900ff12`: findings sent to Team 105.
 - `b850867`: the incident forwarder masks credentials; new `status`, `skip-backlog` and `resend` commands.
 - `97f779c`: AC-29 clean-clone start recorded.
 - `b676c94`: the tester runs Team 105's incident-API checks; the pod suite moved to `sec450/pod105/checks.py`.
@@ -257,7 +259,7 @@ python -m sec450.crosscheck --tester https://seclog.redinbo.win/tester --target 
 | AC-13 | `test_api.py::test_filters` | filters return only matches | API | Pass |
 | AC-14 | `test_parameter_validation`, `test_ac14_report_by_id_errors` | valid / every invalid parameter → 400, no data | API | Pass |
 | AC-15 | `test_thin_slice.py::test_ac15_thin_slice_ssh_bruteforce_to_report`, `test_ac15_medium_done_without_report_high_reported` | brute force → full report / medium gives no report | system (end-to-end thin slice) | Pass |
-| AC-16 | — | — | manual | **Gap: pending reader** |
+| AC-16 | manual: who/what/where/when for 3 reports | correct answers / — | inspection (independent reader) | Pass, 12 of 12 (2026-12-13) |
 | AC-17 | `test_quarantine_and_health_warning` | — / bad line quarantined, health warns | integration | Pass |
 | AC-18 | `test_gap_opens_after_retries_and_closes` | gap closes / source outage after 3 retries | integration | Pass |
 | AC-19 | `test_clock_anomaly_boundary` | 5 min ahead not flagged / 5 min + 1 s flagged | integration | Pass |
@@ -287,7 +289,7 @@ Assembled-system tests: `test_thin_slice.py` (collect → detect → triage → 
 
 **Failures, skips, gaps → effect on conclusions**
 - No automated failures or skips.
-- AC-12 and AC-16 are open manual checks. They leave AI usefulness and report readability unverified, but no functional behaviour depends on them.
+- AC-12 is the one open manual check. It leaves AI usefulness unverified, but no functional behaviour depends on it.
 - The live self-run evaluates only 7 of 30 ACs, because the rest need controlled input. Those are covered by pytest, not by the live run.
 - AC-27 excludes network time, and AC-28 uses synthetic traffic, so the latency and accuracy conclusions hold for the lab, not for real traffic (limitations 25 to 27).
 
@@ -466,7 +468,7 @@ The pod hasn't agreed one shared specification. Both teams implement course test
 | Team 102 tester, `b676c94` | Team 102, `b676c94` | 2026-12-11 22:40 | 30 / 0 / 0 / 0 | [crosscheck-102-to-102-2026-12-11.json](docs/crosscheck/crosscheck-102-to-102-2026-12-11.json) |
 | Team 102 tester, `b676c94` | Team 105, API 1.0.0 (deployed 2026-12-11) | 2026-12-11 22:48 | 55 / 3 / 0 / 1 | [crosscheck-102-to-105-2026-12-11.json](docs/crosscheck/crosscheck-102-to-105-2026-12-11.json) |
 | Team 105 tester (their deployed version, 10 cases) | Team 102, `b676c94` | 2026-12-11 22:42 | 10 / 0 / 0 / 0 | [crosscheck-105-to-102-2026-12-11.json](docs/crosscheck/crosscheck-105-to-102-2026-12-11.json) |
-| Team 105 tester | Team 105 | — | **Not run by Team 102**: Team 105 reports its own same-team run **[TODO: their numbers]** | — |
+| Team 105 tester (their deployed version) | Team 105, API 1.0.0 | 2026-12-12 17:47 | 41 / 0 / 0 / 5 (coverage code 225/1106, component 7/7, system 23/32, model 7/9); format problems none. Run by Team 102 through their public tester; the 5 skips are their own (shared fixtures, classification labels, CLOSED state, induced 5xx, disclosure quality) | [crosscheck-105-to-105-2026-12-12.json](docs/crosscheck/crosscheck-105-to-105-2026-12-12.json) |
 | Earlier: Team 102 tester (pre-`b676c94`) | Team 105 | 2026-12-04 01:30 | 2 / 2 / 0 / 24 | [crosscheck-102-to-105.json](docs/crosscheck/crosscheck-102-to-105.json) |
 | Earlier: Team 105 tester | Team 102 | 2026-12-04 02:06 | 0 / 4 / 0 / 42 | [crosscheck-105-to-102.json](docs/crosscheck/crosscheck-105-to-102.json) |
 | Team 102 pytest pod suite (59 tests) | Team 105 | 2026-12-04 01:31 | 56 / 3 / 0 / 0 | [pod-tests-105-2026-12-04.txt](docs/crosscheck/pod-tests-105-2026-12-04.txt) |
@@ -576,7 +578,7 @@ A unit test with a mocked `shutil.disk_usage` would cover the threshold logic in
 
 ## Q8.1 Regulatory compliance evidence
 
-**Established obligations / references.** **[TODO: confirm the regulation assigned in Phase 1. This draft assumes the SEC cybersecurity incident disclosure rules (Form 8-K Item 1.05 and Regulation S-K Item 106, 17 CFR 229.106, adopted 2023), because Team 105's incident API implements their materiality and disclosure workflow. Replace it if the assignment differs.]** Our requirements cite their supporting control sources in README "Requirements": NIST SP 800-53 Rev. 5 (AU-2, AU-3, AU-5 to AU-9, AU-11, AU-12, SI-4, IA-2, AC-3, SC-8, SA-9), NIST SP 800-92, NIST SP 800-61 Rev. 3, NIST SP 800-52 Rev. 2, and FIPS 180-4.
+**Established obligations / references.** Phase 1 established the SEC Cybersecurity Disclosure Rules (Release No. 33-11216): Form 8-K Item 1.05 (17 CFR 249.308) and Regulation S-K Item 106 (17 CFR 229.106). The team's Q8.1 in the Phase Reports doc is the version to submit; this table is a cross-check. Our requirements cite their supporting control sources in README "Requirements": NIST SP 800-53 Rev. 5 (AU-2, AU-3, AU-5 to AU-9, AU-11, AU-12, SI-4, IA-2, AC-3, SC-8, SA-9), NIST SP 800-92, NIST SP 800-61 Rev. 3, NIST SP 800-52 Rev. 2, and FIPS 180-4.
 
 | Obligation and provision | Requirement | Controls / design decisions | Evidence | Status |
 |---|---|---|---|---|
@@ -590,7 +592,7 @@ A unit test with a mocked `shutil.disk_usage` would cover the threshold logic in
 **Remaining gaps and consequences.**
 - Incident forwarding is paused, so escalation into the disclosure workflow depends on a person reading our reports, which delays the materiality determination.
 - The pod partner's lack of authentication would expose any incident we forward. That is one reason forwarding stays off.
-- AC-12 and AC-16 are open, so the usefulness and readability of what decision-makers receive aren't independently verified.
+- AC-12 is open, so the usefulness of the AI assessment decision-makers receive isn't independently verified (report readability passed AC-16).
 
 ---
 
@@ -697,7 +699,7 @@ A unit test with a mocked `shutil.disk_usage` would cover the threshold logic in
 - [R6] IETF. *RFC 9110, HTTP Semantics*. 2022. https://www.rfc-editor.org/rfc/rfc9110
 - [R7] IETF. *RFC 6585, Additional HTTP Status Codes*. 2012. https://www.rfc-editor.org/rfc/rfc6585
 - [R8] OWASP. *API Security Top 10 2023*. https://owasp.org/API-Security/editions/2023/en/0x11-t10/ (accessed **[TODO]**)
-- [R9] U.S. SEC. *Cybersecurity Risk Management, Strategy, Governance, and Incident Disclosure*, Final Rule, Release 33-11216. 2023. https://www.sec.gov/rules/final/2023/33-11216.pdf **[TODO: keep only if this is the assigned regulation]**
+- [R9] U.S. SEC. *Cybersecurity Risk Management, Strategy, Governance, and Incident Disclosure*, Final Rule, Release 33-11216. 2023. https://www.sec.gov/rules/final/2023/33-11216.pdf
 - [R10] Cloudflare. *Connection limits* (proxy read timeout 100 s, HTTP 524). https://developers.cloudflare.com/fundamentals/reference/connection-limits/ (accessed **[TODO]**)
 - [R11] Cloudflare. *Cloudflare Tunnel* documentation. https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/ (accessed **[TODO]**)
 - [R12] Render. *Deploy for Free* (free instance spin-down and monthly hours). https://render.com/docs/free (accessed **[TODO]**)
