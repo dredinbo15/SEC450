@@ -52,7 +52,7 @@ Known limitations of the SEC450 system as of 2026-12-11, after the move to Postg
 28. **The live lab can't be scored per attack.** `traffic-gen` sends everything from one address and runs about 3 attacks an hour.
 29. **Running the tests needs PostgreSQL.** `pytest` creates a database per test on the server named by `SEC450_TEST_DATABASE_URL` (default `127.0.0.1:55432`). CI provides one as a service container.
 30. **One live check can still skip.** The tester's `filter-source-ip` looks for a client IP among the latest 1,000 events. After about an hour of only sshd healthcheck lines, it skips.
-31. **Two manual criteria are still open.** AC-12 (AI usefulness) needs two raters, and AC-16 (report readability) needs a teammate who didn't write the report code. Their sheets are ready. Every other criterion passes, including AC-08 (demonstrated 2026-12-04), AC-29 (2026-12-07) and the sign-offs for AC-20, AC-24, AC-27, AC-28 and AC-30 ([acceptance.md](acceptance.md)).
+31. **One manual criterion is still open.** AC-12 (AI usefulness, non-blocking) needs two raters; its sheet is ready. Every other criterion passes, including AC-08 (demonstrated 2026-12-04), AC-29 (2026-12-07), AC-16 (12 of 12, 2026-12-13) and the sign-offs for AC-20, AC-24, AC-27, AC-28 and AC-30 ([acceptance.md](acceptance.md)).
 
 ## Integrations and operations
 

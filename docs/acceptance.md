@@ -19,7 +19,7 @@ Status of AC-01 to AC-30 from the [README](../README.md#acceptance-criteria), as
 | AC-13 | Test, Auto | Pass | `test_api.py::test_filters` |
 | AC-14 | Test, Auto | Pass | `test_api.py::test_parameter_validation`, `test_thin_slice.py::test_ac14_report_by_id_errors` |
 | AC-15 | Test, Auto | Pass | `test_thin_slice.py::test_ac15_thin_slice_ssh_bruteforce_to_report`, `test_detection_triage.py::test_ac15_medium_done_without_report_high_reported` |
-| AC-16 | Inspection, Manual | Pending: needs a teammate who didn't write the report code; [reports and answer sheet](manual-checks/ac16-answer-sheet.md) ready | [procedure](#ac-16-report-readability) |
+| AC-16 | Inspection, Manual | Pass; 12 of 12 on 2026-12-13 (Stephen Corya, checked against the key by dredinbo15; [answer sheet](manual-checks/ac16-answer-sheet.md)) | [procedure](#ac-16-report-readability) |
 | AC-17 | Test, Auto | Pass | `test_collection_integrity.py::test_quarantine_and_health_warning` |
 | AC-18 | Test, Auto | Pass | `test_collection_integrity.py::test_gap_opens_after_retries_and_closes` |
 | AC-19 | Test, Auto | Pass | `test_collection_integrity.py::test_clock_anomaly_boundary` |
@@ -77,6 +77,10 @@ The 10 explanations, chosen at random from the last 7 days' Claude assessments, 
 A teammate who didn't write `sec450/reports.py` gets one brute-force (R1), one injection (R3) and one large-transfer (R4) report from `/v1/reports/<id>`. Using only those reports, they answer who, what, where and when for each. Pass: all 12 answers are correct.
 
 The three reports (R1, R3 and R4, labelled A to C) are in [manual-checks/ac16-reports/](manual-checks/ac16-reports/), with the [answer sheet](manual-checks/ac16-answer-sheet.md). The answer key is kept outside the repo, so the teammate answering can't see it; whoever checks the answers gets it from dredinbo15.
+
+| Date | Answered by | Checked by | Correct | Result |
+|------|-------------|------------|---------|--------|
+| 2026-12-13 | Stephen Corya (never committed to `sec450/reports.py`) | dredinbo15, against the answer key | 12 of 12 | Pass |
 
 ### AC-29 Clean-clone startup
 
