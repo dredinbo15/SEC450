@@ -6,16 +6,16 @@ Selection: all clusters triaged by Claude (`claude-*`) in the 7 days before 2026
 
 | # | Cluster | Rule (rule severity) | Events from | AI classification / recommended severity | Rater 1 | Rater 2 |
 |---|---------|------------------------|-------------|-------------------------------------------|---------|---------|
-| 1 | 2946 | R4 Large data transfer (critical) | `172.20.0.3`, 3 events, 2026-11-27T01:51:30Z to 01:51:34Z | repeated file download (possible bulk data download) / medium | R | |
-| 2 | 2995 | R3 Path traversal or injection (high) | `172.20.0.3`, 9 events, 2026-11-27T20:14:24Z to 20:14:29Z | automated web attack probe (path traversal, SQLi, XSS, command injection) / medium | R | |
-| 3 | 3032 | R1 SSH/app brute force (high) | `172.20.0.3`, 8 events, 2026-11-28T10:07:10Z to 10:07:17Z | credential brute force / medium | R | |
-| 4 | 3060 | R3 Path traversal or injection (high) | `172.20.0.3`, 9 events, 2026-11-28T20:37:40Z to 20:37:45Z | automated injection/traversal probing (multi-vector scan) / medium | R | |
-| 5 | 3061 | R4 Large data transfer (critical) | `172.20.0.3`, 3 events, 2026-11-28T21:00:05Z to 21:00:09Z | repeated file download (likely benign / low-risk) / low |R| |
-| 6 | 3070 | R3 Path traversal or injection (high) | `172.20.0.3`, 9 events, 2026-11-29T00:22:44Z to 00:22:49Z | web attack probing (traversal/SQLi/XSS/command injection) / medium |R | |
-| 7 | 3097 | R1 SSH/app brute force (high) | `172.20.0.3`, 8 events, 2026-11-29T10:30:13Z to 10:30:20Z | credential brute force / password spraying / medium |R | |
-| 8 | 3114 | R2 404 scan (medium) | `172.20.0.3`, 26 events, 2026-11-29T16:53:15Z to 16:53:19Z | directory scan / medium |R | |
-| 9 | 3157 | R1 SSH/app brute force (high) | `172.20.0.3`, 8 events, 2026-11-30T09:00:49Z to 09:00:56Z | credential brute force (password spraying of default usernames) / medium |R | |
-| 10 | 3159 | R2 404 scan (medium) | `172.20.0.3`, 26 events, 2026-11-30T09:46:09Z to 09:46:13Z | directory scan / medium |R | |
+| 1 | 2946 | R4 Large data transfer (critical) | `172.20.0.3`, 3 events, 2026-11-27T01:51:30Z to 01:51:34Z | repeated file download (possible bulk data download) / medium | R | R |
+| 2 | 2995 | R3 Path traversal or injection (high) | `172.20.0.3`, 9 events, 2026-11-27T20:14:24Z to 20:14:29Z | automated web attack probe (path traversal, SQLi, XSS, command injection) / medium | R | R |
+| 3 | 3032 | R1 SSH/app brute force (high) | `172.20.0.3`, 8 events, 2026-11-28T10:07:10Z to 10:07:17Z | credential brute force / medium | R | R |
+| 4 | 3060 | R3 Path traversal or injection (high) | `172.20.0.3`, 9 events, 2026-11-28T20:37:40Z to 20:37:45Z | automated injection/traversal probing (multi-vector scan) / medium | R | R |
+| 5 | 3061 | R4 Large data transfer (critical) | `172.20.0.3`, 3 events, 2026-11-28T21:00:05Z to 21:00:09Z | repeated file download (likely benign / low-risk) / low |R| R |
+| 6 | 3070 | R3 Path traversal or injection (high) | `172.20.0.3`, 9 events, 2026-11-29T00:22:44Z to 00:22:49Z | web attack probing (traversal/SQLi/XSS/command injection) / medium |R | R |
+| 7 | 3097 | R1 SSH/app brute force (high) | `172.20.0.3`, 8 events, 2026-11-29T10:30:13Z to 10:30:20Z | credential brute force / password spraying / medium |R | R |
+| 8 | 3114 | R2 404 scan (medium) | `172.20.0.3`, 26 events, 2026-11-29T16:53:15Z to 16:53:19Z | directory scan / medium |R | R |
+| 9 | 3157 | R1 SSH/app brute force (high) | `172.20.0.3`, 8 events, 2026-11-30T09:00:49Z to 09:00:56Z | credential brute force (password spraying of default usernames) / medium |R | R |
+| 10 | 3159 | R2 404 scan (medium) | `172.20.0.3`, 26 events, 2026-11-30T09:46:09Z to 09:46:13Z | directory scan / medium |R | R |
 
 ## Explanations
 
@@ -64,6 +64,6 @@ Selection: all clusters triaged by Claude (`claude-*`) in the 7 days before 2026
 | Rater | Name | Date | Reasonable (of 10) |
 |---|---|---|---|
 | 1 | Stephen Corya | 12/13/2026 | 10 |
-| 2 | | | |
+| 2 | Kyle Kirkwood | 12/13/2026 | 10 |
 
-Rated reasonable by both: ___ of 10 → pass / finding
+Rated reasonable by both: 10 of 10 → pass
