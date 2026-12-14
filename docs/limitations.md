@@ -1,6 +1,6 @@
 # Known limitations
 
-Known limitations of the SEC450 system as of 2026-12-11, after the move to PostgreSQL, the backup, retention and rate-limit changes, and the tester's suite for the pod's incident API. Each item names the design decision (DD) it comes from, if any, and says whether it's a deliberate trade-off or a gap still open.
+Known limitations of the SEC450 system as of 2026-12-14, after the move to PostgreSQL, the backup, retention and rate-limit changes, and the tester's suite for the pod's incident API. Each item names the design decision (DD) it comes from, if any, and says whether it's a deliberate trade-off or a gap still open.
 
 ## Detection
 
@@ -42,7 +42,7 @@ Known limitations of the SEC450 system as of 2026-12-11, after the move to Postg
 
 22. **Third-party LLM (DD-02).** Redacted clusters go to a hosted model. Redaction is pattern-based, so a secret in an unusual format could slip through, and the same masking protects `/v1/logs`.
 23. **Triage is capped and varies.** The AI is advisory only, and its answers vary between runs. It sees at most 50 events per cluster. Once the daily cap is reached, clusters are marked "unavailable".
-24. **AI usefulness isn't rated yet.** AC-12 is still pending.
+24. **The AI usefulness rating is small.** AC-12 passed on 2026-12-13 (both raters found 10 of 10 explanations reasonable), but it covers 10 explanations of lab attacks, rated by two team members, not by outside analysts.
 
 ## Testing and evidence
 
@@ -52,7 +52,7 @@ Known limitations of the SEC450 system as of 2026-12-11, after the move to Postg
 28. **The live lab can't be scored per attack.** `traffic-gen` sends everything from one address and runs about 3 attacks an hour.
 29. **Running the tests needs PostgreSQL.** `pytest` creates a database per test on the server named by `SEC450_TEST_DATABASE_URL` (default `127.0.0.1:55432`). CI provides one as a service container.
 30. **One live check can still skip.** The tester's `filter-source-ip` looks for a client IP among the latest 1,000 events. After about an hour of only sshd healthcheck lines, it skips.
-31. **One manual criterion is still open.** AC-12 (AI usefulness, non-blocking) needs two raters; its sheet is ready. Every other criterion passes, including AC-08 (demonstrated 2026-12-04), AC-29 (2026-12-07), AC-16 (12 of 12, 2026-12-13) and the sign-offs for AC-20, AC-24, AC-27, AC-28 and AC-30 ([acceptance.md](acceptance.md)).
+31. **The manual checks were done within the team.** No criterion is still open: AC-08 (demonstrated 2026-12-04), AC-29 (2026-12-07), AC-12 (10 of 10) and AC-16 (12 of 12, both 2026-12-13) pass, as do the sign-offs for AC-20, AC-24, AC-27, AC-28 and AC-30 ([acceptance.md](acceptance.md)).
 
 ## Integrations and operations
 

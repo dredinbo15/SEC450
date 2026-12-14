@@ -15,7 +15,7 @@ Status of AC-01 to AC-30 from the [README](../README.md#acceptance-criteria), as
 | AC-09 | Test, Auto | Pass | `test_detection_triage.py::test_token_length_boundary`, `test_named_secrets_redacted` |
 | AC-10 | Test, Auto | Pass | `test_detection_triage.py::test_triage_gating_and_advisory` |
 | AC-11 | Test, Auto | Pass | `test_detection_triage.py::test_ac11_llm_failure_path_still_reports` |
-| AC-12 | Inspection, Manual (non-blocking) | Pending: needs two raters; [rating sheet](manual-checks/ac12-rating-sheet.md) ready | [procedure](#ac-12-ai-assessment-usefulness) |
+| AC-12 | Inspection, Manual (non-blocking) | Pass; 10 of 10 rated reasonable by both on 2026-12-13 (Stephen Corya, Kyle Kirkwood; [rating sheet](manual-checks/ac12-rating-sheet.md)) | [procedure](#ac-12-ai-assessment-usefulness) |
 | AC-13 | Test, Auto | Pass | `test_api.py::test_filters` |
 | AC-14 | Test, Auto | Pass | `test_api.py::test_parameter_validation`, `test_thin_slice.py::test_ac14_report_by_id_errors` |
 | AC-15 | Test, Auto | Pass | `test_thin_slice.py::test_ac15_thin_slice_ssh_bruteforce_to_report`, `test_detection_triage.py::test_ac15_medium_done_without_report_high_reported` |
@@ -71,6 +71,10 @@ curl -k -H "Authorization: Bearer <key>" "https://localhost/v1/clusters?limit=50
 Two team members each rate the same 10 explanations as reasonable or not reasonable, independently. Pass: at least 8 of 10 are rated reasonable by both. A failure is recorded as a finding, not a blocker.
 
 The 10 explanations, chosen at random from the last 7 days' Claude assessments, are in [manual-checks/ac12-rating-sheet.md](manual-checks/ac12-rating-sheet.md), with a column for each rater.
+
+| Date | Rater 1 | Rater 2 | Rated reasonable by both (≥ 8 of 10) | Result |
+|------|---------|---------|--------------------------------------|--------|
+| 2026-12-13 | Stephen Corya: 10 of 10 | Kyle Kirkwood: 10 of 10 | 10 of 10 | Pass |
 
 ### AC-16 Report readability
 

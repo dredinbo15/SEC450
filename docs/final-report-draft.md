@@ -27,7 +27,7 @@ Draft written 2026-12-12 from the repository at `43a8a88` (deployed code `b676c9
 | REQ-01 Collection every 60 s, parsed to the event schema, UTC | Delivered | `sec450/collector.py`, `sec450/parsers/`, `sec450/worker.py` | AC-01, AC-02, AC-03 (CI) |
 | REQ-02 Requester and destination, GeoIP, trusted proxies | Delivered in code; **partial in deployment** | `sec450/parsers/`, `sec450/geoip.py` | AC-02, AC-04, AC-05 (CI, with test GeoIP files). The live host has no GeoLite2 files, so live ASN and country are null (limitation 14). |
 | REQ-03 Four configurable rules, flagged within 5 min | Delivered | `sec450/detection.py`, `config.yaml` `detection:` | AC-06, AC-07 (max 59 s), AC-08 (demonstrated 2026-12-04), AC-28 |
-| REQ-04 Redacted clusters to the LLM, advisory, fallback "unavailable" | Delivered | `sec450/triage.py`, `sec450/redact.py` | AC-09, AC-10, AC-11 (CI). AC-12 usefulness rating pending (non-blocking). |
+| REQ-04 Redacted clusters to the LLM, advisory, fallback "unavailable" | Delivered | `sec450/triage.py`, `sec450/redact.py` | AC-09, AC-10, AC-11 (CI). AC-12 usefulness: 10 of 10 rated reasonable by both raters (Stephen Corya, Kyle Kirkwood, 2026-12-13). |
 | REQ-05 HTTPS query endpoint with filters; 400 on bad input | Delivered | `sec450/api/app.py`, `sec450/api/query.py` | AC-13, AC-14 (CI); tester self-run 30/30 |
 | REQ-06 Report within 10 min with all fields | Delivered | `sec450/reports.py` | AC-15 (CI); AC-16 readability 12 of 12 (Stephen Corya, 2026-12-13) |
 | REQ-07 Quarantine, gaps, clock anomalies | Delivered | `sec450/collector.py`, `sec450/worker.py` | AC-17, AC-18, AC-19 (CI) |
@@ -43,7 +43,7 @@ Beyond the requirements: the dashboard (DD-16) is delivered. SIEM push to Wazuh 
 
 ## Q1.2 Final scope, deviations, and known limitations
 
-**Planned versus delivered scope.** **[TODO: compare with the Phase 2 plan; the plan isn't in the repository.]** Everything in REQ-01 to REQ-12 is delivered, and 29 of 30 acceptance criteria pass. The open one, AC-12, is a manual, non-blocking check that needs two raters. Compared with the original design, the database moved from SQLite to PostgreSQL (DD-06, 2026-11-18). Three integrations were added: the dashboard, the SIEM push and incident forwarding to the pod. The course tester also runs Team 105's incident-API checks (2026-12-11).
+**Planned versus delivered scope.** **[TODO: compare with the Phase 2 plan; the plan isn't in the repository.]** Everything in REQ-01 to REQ-12 is delivered, and all 30 acceptance criteria pass. Compared with the original design, the database moved from SQLite to PostgreSQL (DD-06, 2026-11-18). Three integrations were added: the dashboard, the SIEM push and incident forwarding to the pod. The course tester also runs Team 105's incident-API checks (2026-12-11).
 
 **Scope changes reported since Phase 2.** **[TODO: list the changes the team reported to course staff.]** Candidates from the repository history: the PostgreSQL migration (DD-06), the analyst dashboard (DD-16), the SIEM push (DD-17) and incident forwarding (DD-18). These are changes, not incomplete work.
 
@@ -51,14 +51,14 @@ Beyond the requirements: the dashboard (DD-16) is delivered. SIEM push to Wazuh 
 
 | Gap | Affected | User impact | Workaround / remaining work |
 |---|---|---|---|
-| AC-12 AI usefulness not rated | REQ-04 | No evidence that analysts find the AI assessment useful; it stays advisory (DD-01) | Two raters complete [ac12-rating-sheet.md](docs/manual-checks/ac12-rating-sheet.md) |
+| AI usefulness rated on a small sample | REQ-04 | AC-12 passed (10 of 10), but on 10 explanations of lab attacks rated by two team members; real incidents may differ. The assessment stays advisory (DD-01) | Documented as limitation 24; [ac12-rating-sheet.md](docs/manual-checks/ac12-rating-sheet.md). A larger rating by outside analysts would strengthen it |
 | GeoLite2 files missing in deployment | REQ-02 | Live events have null ASN and country | Download GeoLite2-ASN and -Country (MaxMind licence) into `geoip/`; restart the collector |
 | Incident forwarding paused | DD-18, pod workflow | Our reports don't reach Team 105's incident API automatically | Team 105's host firewall returns 403 for logs with attack strings; resume with `sec450.incidents skip-backlog` once fixed |
 | SIEM push off | DD-17 | No Wazuh alerts | Not used by the team; reports remain available via the API and dashboard |
 | No shared pod specification | Pod cross-testing | Each team tests the other against that team's own contract; no common acceptance criteria | Pod agreement needed; our tester reports system coverage `null` against Team 105 |
 | Accuracy and latency measured on synthetic or in-process data | REQ-10, REQ-11 | Real traffic may perform worse; network time not included | Documented as limitations 25 to 27 |
 
-All 37 known limitations are in [docs/limitations.md](docs/limitations.md) (updated 2026-12-11).
+All 37 known limitations are in [docs/limitations.md](docs/limitations.md) (updated 2026-12-14).
 
 ---
 
@@ -255,7 +255,7 @@ python -m sec450.crosscheck --tester https://seclog.redinbo.win/tester --target 
 | AC-09 | `test_detection_triage.py::test_token_length_boundary`, `test_named_secrets_redacted` | secrets removed / boundary lengths | unit | Pass |
 | AC-10 | `test_triage_gating_and_advisory` | medium+ triaged / low not sent; severity unchanged | integration | Pass |
 | AC-11 | `test_ac11_llm_failure_path_still_reports` (timeout, HTTP error, bad JSON, missing field) | — / every LLM failure gives "unavailable" and a report | integration | Pass |
-| AC-12 | — | — | manual | **Gap: pending raters** |
+| AC-12 | manual: two raters, 10 Claude explanations | explanations rated reasonable / — | inspection (two team members) | Pass, 10 of 10 by both (2026-12-13) |
 | AC-13 | `test_api.py::test_filters` | filters return only matches | API | Pass |
 | AC-14 | `test_parameter_validation`, `test_ac14_report_by_id_errors` | valid / every invalid parameter → 400, no data | API | Pass |
 | AC-15 | `test_thin_slice.py::test_ac15_thin_slice_ssh_bruteforce_to_report`, `test_ac15_medium_done_without_report_high_reported` | brute force → full report / medium gives no report | system (end-to-end thin slice) | Pass |
@@ -289,7 +289,7 @@ Assembled-system tests: `test_thin_slice.py` (collect → detect → triage → 
 
 **Failures, skips, gaps → effect on conclusions**
 - No automated failures or skips.
-- AC-12 is the one open manual check. It leaves AI usefulness unverified, but no functional behaviour depends on it.
+- AC-12 passed on a small sample (10 explanations of lab attacks, two team raters), so it supports AI usefulness in the lab only. No functional behaviour depends on it.
 - The live self-run evaluates only 7 of 30 ACs, because the rest need controlled input. Those are covered by pytest, not by the live run.
 - AC-27 excludes network time, and AC-28 uses synthetic traffic, so the latency and accuracy conclusions hold for the lab, not for real traffic (limitations 25 to 27).
 
@@ -592,7 +592,7 @@ A unit test with a mocked `shutil.disk_usage` would cover the threshold logic in
 **Remaining gaps and consequences.**
 - Incident forwarding is paused, so escalation into the disclosure workflow depends on a person reading our reports, which delays the materiality determination.
 - The pod partner's lack of authentication would expose any incident we forward. That is one reason forwarding stays off.
-- AC-12 is open, so the usefulness of the AI assessment decision-makers receive isn't independently verified (report readability passed AC-16).
+- The usefulness of the AI assessment decision-makers receive was rated only by two team members on lab data (AC-12, 10 of 10), not by outside analysts. Report readability passed AC-16.
 
 ---
 
